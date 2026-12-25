@@ -16,7 +16,7 @@ export interface AuthValue {
   message: string
   limits?: { devices: number; streams: number }
   linePicker: boolean
-  login: (user: string, pass: string) => Promise<void>
+  login: (user: string, pass: string, code?: string) => Promise<void>
   register: (user: string, pass: string) => Promise<void>
   changePassword: (pass: string) => Promise<void>
   signOut: () => void
@@ -113,8 +113,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return <AuthContext.Provider value={{
     ready, account, blocked, message, limits, linePicker,
-    login: async (user, pass) => {
-      try { await apiLogin(user, pass) } catch (cause) {
+    login: async (user: string, pass: string, code?: string) => {
+      try { await apiLogin(user, pass, code) } catch (cause) {
         throw cause instanceof AccountError ? cause : new AccountError('登录失败，稍后再试', 0)
       }
       await afterAuth()
@@ -137,6 +137,7 @@ export function AuthCover() {
   const [mode, setMode] = useState<'login' | ''>('')
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
+  const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
 
@@ -152,9 +153,10 @@ export function AuthCover() {
     setError('')
     setPending(true)
     try {
-      await auth.login(user.trim(), pass)
+      await auth.login(user.trim(), pass, code.trim())
       setMode('')
       setPass('')
+      setCode('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '操作失败，稍后再试')
     } finally { setPending(false) }
@@ -168,9 +170,13 @@ export function AuthCover() {
       {mode
         ? <>
           <label className="auth-cover__field"><span>账号</span>
-            <input value={user} autoFocus onChange={event => setUser(event.target.value)} placeholder="账号" /></label>
+            <input value={user} autoFocus onChange={event => setUser(event.target.value)} placeholder="只输「星幕」后面那段，例如 kqfgqhfg" /></label>
+          <p className="auth-cover__hint">账号前面固定是「星幕」，不用自己打；老的 6 位号直接输数字。</p>
           <label className="auth-cover__field"><span>密码</span>
-            <input type="password" value={pass} onChange={event => setPass(event.target.value)} placeholder="至少 6 位" /></label>
+            <input type="password" value={pass} onChange={event => setPass(event.target.value)} placeholder="默认 123456，改过就填新密码" /></label>
+          <label className="auth-cover__field"><span>登录码</span>
+            <input inputMode="numeric" value={code} onChange={event => setCode(event.target.value)} placeholder="只有第一次在这台设备登录才要" /></label>
+          <p className="auth-cover__hint">提示要登录码时：在已经登录的那台设备上打开「我的 → 账号 → 生成登录码」，拿到 6 位数字填这里。</p>
           {error && <p className="auth-cover__error">{error}</p>}
           <div className="auth-cover__row">
             <button className="btn btn--ghost" onClick={() => { setMode(''); setError('') }}>返回</button>

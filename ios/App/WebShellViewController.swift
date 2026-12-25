@@ -40,7 +40,7 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    view.backgroundColor = UIColor(red: 11.0 / 255.0, green: 12.0 / 255.0, blue: 15.0 / 255.0, alpha: 1.0)
+    view.backgroundColor = UIColor(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 12.0 / 255.0, alpha: 1.0)
     startServerAndLoadWebView()
   }
 

@@ -496,6 +496,12 @@ export class MobileDoubanService {
     return detail
   }
 
+  /** 本地缓存里已经有的条目（同步读，用来抢在豆瓣详情之前发源查询） */
+  cachedSubject(id: string): MediaItem | undefined {
+    const record = this.store.get(`db-${subjectId(id)}`)
+    return record ? this.present(record.item) : undefined
+  }
+
   async subject(id: string, signal?: AbortSignal): Promise<MediaItem> {
     const { record: detail } = await this.readSubject(subjectId(id), signal)
     const item = { ...detail.item, cast: detail.item.cast?.slice(0, LEAD_ACTORS) }

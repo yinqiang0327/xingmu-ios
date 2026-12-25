@@ -144,7 +144,9 @@ export function createMobileUpdater(deps: MobileUpdaterDeps = {}): MobileUpdater
     latestReleaseUrl = asset.releaseUrl
     if (compareVersions(asset.version, cfg.version) > 0) {
       pendingAsset = asset
-      return { status: 'available', version: asset.version, canOpenReleases: true, canDownload: true }
+      // desc 带出去给启动更新弹窗用（后台「版本管理」里填的更新说明）
+      const desc = typeof ver?.desc === 'string' ? ver.desc.trim() : ''
+      return { status: 'available', version: asset.version, canOpenReleases: true, canDownload: true, ...(desc ? { desc } : {}) }
     }
 
     pendingAsset = undefined

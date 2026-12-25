@@ -2,13 +2,13 @@ import { Component, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffe
 import { createPortal } from 'react-dom'
 import type { MediaItem, MediaType } from '../contract/types'
 import { SCROLLED_PX, SEARCH_QUERY_MAX } from '../contract/constants'
-import { t } from '../contract/copy'
+import { t, fmt } from '../contract/copy'
 import logo from './brand/star-mark.png?url'
 import type { WindowState } from '../shared/api'
 import { extra } from '../copy.extra'
 import { dataAttr, EmptyState, ErrorState, Icon, IconButton, Spinner, Tip, TooltipProvider } from './components'
-import { errorText, UiProvider, useNotify, useRemote, UserProvider, useUser, useWindowControlsContainer } from './state'
-import { AuthGate, AuthProvider } from './AuthGate'
+import { errorText, UiProvider, useConfirm, useNotify, useRemote, UserProvider, useUser, useWindowControlsContainer } from './state'
+import { AuthGate, AuthProvider, useAuth } from './AuthGate'
 import { back, go, handleBack, onRouteLeave, searchPath, searchTerm, submitSearch, useBackHandler, useRoute } from './router'
 import { pageMemory, pageMemoryKey } from './page-memory'
 import { ChannelPage, DetailPage, HomePage, LibraryPage, PersonPage, MobileWatchPage, RecoveryPage, SearchPage, SettingsPage } from './pages'
@@ -392,6 +392,56 @@ function AppContent() {
   const searchQuery = route.path === '/search' ? searchTerm(route.query.get('q') ?? '') : ''
   const [phoneSearchOpen, setPhoneSearchOpen] = useState(false)
   const phoneSearchActive = isPhone && (phoneSearchOpen || route.path === '/search')
+  // 启动检查更新：和 TV 的 checkUpdateOnStart 对齐——登录且账号正常才查，发现新版本弹
+  // 「发现新版本 vX」+ 后台填的更新说明，主按钮「立即更新」，次按钮「以后再说」。
+  const auth = useAuth()
+  const confirm = useConfirm()
+  const updateAsked = useRef(false)
+  const [updateJob, setUpdateJob] = useState<{ version: string; percent: number | null } | null>(null)
+  const runUpdate = useCallback(async (version: string, percent: number | null) => {
+    setUpdateJob({ version, percent })
+    try {
+      // iOS / iPadOS 由 downloadUpdate 自己在浏览器打开 IPA，不返回可安装包
+      const ready = await window.panda.app.downloadUpdate()
+      if (!ready) return
+      if (platform === 'win32' || platform === 'darwin') {
+        const ok = await confirm({ title: fmt(extra.updateReadyConfirm, { v: version }), confirm: extra.updateInstallNow, cancel: extra.updateLater })
+        if (!ok) return
+      }
+      await window.panda.app.installUpdate()
+    } catch (error) {
+      notify(errorText(error))
+    } finally {
+      setUpdateJob(null)
+    }
+  }, [platform])
+  useEffect(() => {
+    if (updateAsked.current || !auth.ready || auth.blocked || !auth.account) return
+    if (!window.panda?.app) return
+    updateAsked.current = true
+    let cancelled = false
+    let stopProgress: (() => void) | undefined
+    // 首页首屏在抢带宽和豆瓣请求，晚两秒再查，别和首屏打架
+    const timer = setTimeout(() => {
+      void (async () => {
+        let result: Awaited<ReturnType<typeof window.panda.app.checkUpdate>>
+        try { result = await window.panda.app.checkUpdate() } catch { return }
+        if (cancelled || result.status !== 'available' || !result.canDownload) return
+        stopProgress = window.panda.app.onUpdateProgress(({ transferred, total }) => {
+          setUpdateJob(current => current ? { ...current, percent: total > 0 ? Math.min(100, Math.floor(transferred / total * 100)) : null } : current)
+        })
+        const ok = await confirm({
+          title: fmt(extra.updateAvailable, { v: result.version }),
+          desc: (result.desc ?? '').trim() || undefined,
+          confirm: extra.updateNow,
+          cancel: extra.updateLater,
+        })
+        if (!ok || cancelled) { stopProgress(); stopProgress = undefined; return }
+        await runUpdate(result.version, 0)
+      })()
+    }, 2200)
+    return () => { cancelled = true; clearTimeout(timer); stopProgress?.() }
+  }, [auth.ready, auth.blocked, auth.account, runUpdate])
   const showTabs = mobile && isBrowseTab(route.path)
   const hidePhoneTopbar = isPhone && isPersonalTab(route.path)
   const showBottomNav = isPhone && (showTabs || hidePhoneTopbar || isRankTab(route.path)) && !phoneSearchOpen
@@ -507,6 +557,14 @@ function AppContent() {
     {fullStage ? page : <PageScroll pageKey={scrollKey} onScroll={handlePageScroll}>{page}</PageScroll>}
     {showBottomNav && <BottomNav path={route.path} />}
     {!mobile && platform !== 'darwin' && <WindowControls state={windowState} />}
+    {updateJob && <div className="update-pill" role="status" aria-live="polite">
+      <div className="update-pill__head">
+        <span className="update-pill__ver">{`v${updateJob.version}`}</span>
+        <span className="update-pill__pct">{updateJob.percent === null ? '' : `${updateJob.percent}%`}</span>
+      </div>
+      <p className="update-pill__text">{updateJob.percent === null ? extra.updateDownloading : fmt(extra.updateDownloadingProgress, { percent: updateJob.percent })}</p>
+      <div className="update-pill__track"><i style={{ width: `${updateJob.percent ?? 0}%` }} /></div>
+    </div>}
   </div>
 }
 

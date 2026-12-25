@@ -32,7 +32,13 @@
 
     /* ── 2. 语义色 ── */
     /* 背景层级：数字越大越"浮" */
-    --c-bg: var(--ink-950); /* 窗口底色 */
+    --c-bg: radial-gradient(135% 72% at 50% -18%, rgb(232 180 74 / 0.28), transparent 72%),
+      radial-gradient(105% 62% at -4% 42%, rgb(232 180 74 / 0.17), transparent 76%),
+      radial-gradient(115% 66% at 104% 86%, rgb(232 180 74 / 0.14), transparent 78%),
+      radial-gradient(170% 90% at 50% 128%, rgb(232 180 74 / 0.09), transparent 70%),
+      radial-gradient(160% 78% at 50% 120%, rgb(242 243 245 / 0.03), transparent 64%),
+      var(--ink-950); /* 窗口底色：主题色雾化三层 + 墨底，applyAccent 会按当前主题替换前三层 */
+    --c-bg-flat: var(--ink-950); /* 不需要雾的地方（输入框、顶栏毛玻璃、播放页黑场）用这个纯色 */
     --c-surface: var(--ink-900); /* 图片占位、输入框、骨架 */
     --c-raised: var(--ink-850); /* 菜单、弹层、对话框、提示 */
     --c-raised-2: var(--ink-800); /* 弹层里的悬停 */
@@ -54,8 +60,13 @@
 
     /* 强调：只表示"状态"，不做装饰 */
     --c-accent: var(--bamboo-400);
+    --c-accent-rgb: var(--bamboo-rgb); /* applyAccent 会换成当前主题色，用于半透明阴影/光晕 */
     --c-accent-hover: var(--bamboo-300);
     --c-accent-soft: rgb(var(--bamboo-rgb) / 0.14);
+    /* 填充色：纯色主题下等于上面的单色；选了渐变主题时由 applyAccent 换成整条渐变，
+       凡是 background: var(--c-accent-fill) 的地方（按钮、标签、进度条、tab 高亮…）一起渐变 */
+    --c-accent-fill: var(--c-accent);
+    --c-accent-soft-fill: var(--c-accent-soft);
     --c-on-accent: var(--ink-950);
 
     /* 主操作：纸色实心 */

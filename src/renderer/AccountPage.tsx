@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { back, go } from './router'
 import { Icon } from './components'
-import { changePassword, daysLeftText, expireText, listOrders, useAccount, type Order } from './account'
+import { changePassword, daysLeftText, expireText, listOrders, requestLoginCode, useAccount, type Order } from './account'
 import { useUser } from './state'
 import { useDeviceLayout } from './device'
 
@@ -33,6 +33,9 @@ export function AccountPage() {
   const [passBusy, setPassBusy] = useState(false)
   const [passMsg, setPassMsg] = useState('')
   const [passErr, setPassErr] = useState('')
+  const [codeBusy, setCodeBusy] = useState(false)
+  const [loginCode, setLoginCode] = useState('')
+  const [codeErr, setCodeErr] = useState('')
 
   useEffect(() => {
     if (!current) return
@@ -55,6 +58,16 @@ export function AccountPage() {
     } catch (cause) {
       setPassErr(cause instanceof Error ? cause.message : '修改失败')
     } finally { setPassBusy(false) }
+  }
+
+  const makeLoginCode = async () => {
+    setCodeBusy(true); setCodeErr(''); setLoginCode('')
+    try {
+      const res = await requestLoginCode()
+      setLoginCode(res.code)
+    } catch (cause) {
+      setCodeErr(cause instanceof Error ? cause.message : '生成失败，稍后再试')
+    } finally { setCodeBusy(false) }
   }
 
   if (account.phase === 'guest' || !current) {
@@ -117,6 +130,11 @@ export function AccountPage() {
         {passErr && <p className="me-form__error">{passErr}</p>}
         {passMsg && <p className="acc-line acc-ok">{passMsg}</p>}
         <p className="acc-line acc-hint">忘记密码的话请找客服「小星」哟～</p>
+        <div className="acc-card__head" style={{ marginTop: 14 }}><b>换个设备登录</b><span className="acc-card__sub">一次性登录码</span></div>
+        <p className="acc-line acc-hint">新设备第一次登录这个账号时，服务器会要一个登录码。点下面生成，5 分钟内有效、只能用一次。</p>
+        <button type="button" className="me-btn" disabled={codeBusy} onClick={() => void makeLoginCode()}>{codeBusy ? '生成中…' : '生成登录码'}</button>
+        {loginCode && <p className="acc-line acc-code">{loginCode}</p>}
+        {codeErr && <p className="me-form__error">{codeErr}</p>}
       </section>
     </div>
 

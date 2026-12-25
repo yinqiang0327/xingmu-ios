@@ -38,3 +38,13 @@
 .acc-more { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
 
 .me-acccard__links { display: inline-flex; align-items: center; gap: 10px; }
+/* 一次性登录码：大号等宽，方便照着念 */
+.acc-code {
+  margin: 10px 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 26px;
+  letter-spacing: 0.28em;
+  font-weight: 700;
+  color: var(--c-accent);
+  text-align: center;
+}

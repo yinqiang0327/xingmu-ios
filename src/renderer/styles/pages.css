@@ -456,7 +456,7 @@
     display: grid;
     gap: var(--sp-3);
     padding: var(--sp-4);
-    background: var(--c-accent-soft);
+    background: var(--c-accent-soft-fill);
     border: 1px solid var(--c-line-2);
     border-left: 3px solid var(--c-accent);
     border-radius: var(--r-md);

@@ -162,7 +162,7 @@ function ToastViewport() {
   </Toast.Viewport></Toast.Portal>
 }
 
-type ConfirmOptions = { title: string; confirm?: string; danger?: boolean }
+type ConfirmOptions = { title: string; desc?: string; confirm?: string; cancel?: string; danger?: boolean }
 const ConfirmContext = createContext<((options: ConfirmOptions) => Promise<boolean>) | null>(null)
 const WindowControlsContext = createContext<HTMLElement | null>(null)
 export const useWindowControlsContainer = () => useContext(WindowControlsContext)
@@ -223,8 +223,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
             <div ref={setControlsHost} />
           </div>}>
             <AlertDialog.Title className="dialog__title">{confirmation?.title}</AlertDialog.Title>
+            {confirmation?.desc && <AlertDialog.Description className="dialog__desc">{confirmation.desc}</AlertDialog.Description>}
             <div className="dialog__actions">
-              <AlertDialog.Close className="btn btn--ghost" ref={cancel}>{t.action.cancel}</AlertDialog.Close>
+              <AlertDialog.Close className="btn btn--ghost" ref={cancel}>{confirmation?.cancel ?? t.action.cancel}</AlertDialog.Close>
               <button className={`btn ${confirmation?.danger ? 'btn--danger' : 'btn--primary'}`} onClick={() => finish(true)}>{confirmation?.confirm ?? t.action.confirm}</button>
             </div>
           </AlertDialog.Popup>

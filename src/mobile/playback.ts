@@ -117,7 +117,7 @@ const CATALOGUE_GRACE_MS = 1_200
 const CATALOGUE_WEAK_GRACE_MS = 2_500
 const CATALOGUE_UPDATE_MS = 250
 const CATALOGUE_TIMEOUT_MS = 9_000
-const CATALOGUE_CONCURRENCY = 6
+const CATALOGUE_CONCURRENCY = 10
 // The built-in DRPY spider performs several sequential requests (search, detail, session, play)
 // on a phone connection; a tight budget made it lose the priority race to third-party lines.
 const BUILTIN_DRPY_CATALOGUE_WAIT_MS = 12_000
@@ -458,8 +458,10 @@ export class MobilePlaybackService {
         // Leave time for the remaining default catalogues even if every active request hangs.
         const waves = Math.ceil((sources.length - index) / CATALOGUE_CONCURRENCY)
         const siteBudget = isJsPluginSource(source) ? JS_PLUGIN_CATALOGUE_TIMEOUT_MS : CATALOGUE_TIMEOUT_MS
-        const slice = custom ? deadline(signal, siteBudget) : rules.sources.length && waves > 1
-          ? deadline(signal, Math.max(1, Math.floor((expires - performance.now()) / waves))) : undefined
+        // 每个源最多等它自己那一波的时间片：排后面的源不再拖满整段预算，
+        // 也不让自定义/池源无限期挂着（先到的结果已经先展示了）。
+        const share = waves > 1 ? Math.max(1, Math.floor((expires - performance.now()) / waves)) : 0
+        const slice = share ? deadline(signal, Math.min(siteBudget, share)) : deadline(signal, siteBudget)
         try {
           const requestSignal = slice?.signal ?? signal
           let result = await this.querySource(source, rules, item, hints, terms[term]!, requestSignal)
@@ -507,7 +509,10 @@ export class MobilePlaybackService {
         catalogueError = error instanceof Error ? error : new Error(extra.defaultSourcesUnavailable)
         return EMPTY_SOURCE_RULES
       }) : Promise.resolve(EMPTY_SOURCE_RULES)
-      const [item] = await Promise.all([this.douban.subject(id), this.loadState()])
+      // 首屏速度优先：本地缓存里已经有这部片的标题/年份时，直接拿去查源，
+      // 不再等豆瓣详情（冷启动时它要走代理，经常是整条链路里最慢的一环）。
+      const known = this.douban.cachedSubject?.(id)
+      const [item] = await Promise.all([known ?? this.douban.subject(id), this.loadState()])
       const meta = this.douban.getMetadata(id)
       const single = item.type === 'movie'
       const hints: WorkHints = {

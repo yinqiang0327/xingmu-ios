@@ -128,7 +128,7 @@
     left: 0;
     width: 16px;
     height: 3px;
-    background: var(--c-accent);
+    background: var(--c-accent-fill);
     border-radius: var(--r-full);
     translate: calc(var(--x, 0px) + var(--w, 0px) / 2 - 8px) 0;
     transition:
@@ -372,4 +372,32 @@
     outline: 2px solid var(--c-accent);
     outline-offset: 2px;
   }
+
 }
+
+  /* 渐变主题下品牌字标也走渐变（行书笔画细，纯色会跟按钮脱节）。
+     只在确定支持文字裁切的 WebView 里启用，不支持时保持金色实字，绝不会变成透明空字。 */
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    html[data-accent-grad='true'] .brand-wordmark,
+    html[data-accent-grad='true'] .splash__word,
+    html[data-accent-grad='true'] .me-acccard__nick,
+    html[data-accent-grad='true'] .acc-name > b,
+    html[data-accent-grad='true'] .about__name,
+    html[data-accent-grad='true'] .auth-cover__brand > span {
+      /* 文字用水平版渐变（--c-accent-grad-text），短文本也能一眼看出颜色在走 */
+      background-image: var(--c-accent-grad-text, var(--c-accent-grad));
+      background-repeat: no-repeat;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: transparent;
+    }
+  }
+
+  /* 纯色主题下这些品牌/会员名也吃主题色（原来是纯白或纯金），跟主题一起变 */
+  .me-acccard__nick,
+  .acc-name > b,
+  .about__name,
+  .auth-cover__brand > span {
+    color: var(--c-accent);
+  }

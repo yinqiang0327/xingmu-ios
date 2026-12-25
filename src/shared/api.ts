@@ -42,7 +42,7 @@ export type StateAction =
   | { type: 'search:add'; query: string }
   | { type: 'search:clear' }
   | { type: 'settings'; patch: Partial<Settings> }
-export type UpdateResult = { status: 'current' | 'available'; version: string; canOpenReleases?: boolean; canDownload?: boolean } | { status: 'unpublished' }
+export type UpdateResult = { status: 'current' | 'available'; version: string; canOpenReleases?: boolean; canDownload?: boolean; desc?: string } | { status: 'unpublished' }
 export type UpdateDownloadProgress = { transferred: number; total: number }
 export type AppNotice = { code: string; message: string }
 export type LibraryFailure = { id: string; code: string }

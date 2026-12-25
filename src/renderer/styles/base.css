@@ -130,7 +130,7 @@
 
   ::selection {
     color: var(--c-text);
-    background: rgb(var(--bamboo-rgb) / 0.3);
+    background: rgb(var(--c-accent-rgb) / 0.3);
   }
 
   /* ── 图标：<svg class="icon"><use href="sprite.svg#name" /></svg> ── */

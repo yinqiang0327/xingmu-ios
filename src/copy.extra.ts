@@ -161,6 +161,9 @@ export const extra = {
   appUnavailable: '应用连接失败',
   updateChecking: '正在检查',
   updateUnpublished: '暂无公开的安装包',
+  // 启动更新弹窗（与 TV 的 confirm 文案一致：立即更新 / 以后再说）
+  updateNow: '立即更新',
+  updateLater: '以后再说',
   openReleases: '查看发布页',
   updateFailed: '检查更新失败',
   updateDownload: '下载更新',

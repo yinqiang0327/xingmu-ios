@@ -354,3 +354,66 @@
     color: var(--c-accent-hover);
   }
 }
+
+@layer components {
+  /* 启动更新下载中的小胶囊（桌面右下、手机贴底导航上方） */
+  .update-pill {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 60;
+    width: 236px;
+    padding: 11px 14px 13px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--c-line-2);
+    background: var(--c-glass-strong);
+    box-shadow: 0 10px 26px rgb(0 0 0 / 0.42);
+    color: var(--c-text);
+  }
+
+  .update-pill__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .update-pill__ver {
+    font-size: var(--fs-13);
+    font-weight: var(--fw-semibold);
+    color: var(--c-accent);
+  }
+
+  .update-pill__pct {
+    font-size: var(--fs-12);
+    color: var(--c-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .update-pill__text {
+    margin: 3px 0 8px;
+    font-size: var(--fs-12);
+    color: var(--c-text-3);
+  }
+
+  .update-pill__track {
+    height: 4px;
+    border-radius: 999px;
+    background: rgb(var(--paper-rgb) / 0.14);
+    overflow: hidden;
+  }
+
+  .update-pill__track i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--c-accent-fill);
+    transition: width 200ms linear;
+  }
+
+  :root[data-mobile] .update-pill {
+    left: 12px;
+    right: 12px;
+    bottom: 86px;
+    width: auto;
+  }
+}

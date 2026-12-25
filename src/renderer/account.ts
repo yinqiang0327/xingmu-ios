@@ -56,9 +56,12 @@ export interface Account {
 
 export class AccountError extends Error {
   code: number
-  constructor(message: string, code: number) {
+  /** 服务端要求的下一步动作，目前只有 'loginCode'（新设备要一次性登录码） */
+  need: string
+  constructor(message: string, code: number, need = '') {
     super(message)
     this.code = code
+    this.need = need
   }
 }
 
@@ -97,18 +100,28 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   try { body = await response.json() as Record<string, unknown> } catch { body = null }
   const code = Number(body?.code ?? response.status)
   if (!body || code !== 0) {
-    throw new AccountError(String(body?.msg || `请求失败（${response.status}）`), code || response.status)
+    throw new AccountError(String(body?.msg || `请求失败（${response.status}）`), code || response.status, String(body?.need || ''))
   }
   return body as T
 }
 
-export async function login(user: string, pass: string): Promise<{ token: string; account: Account }> {
+export async function login(user: string, pass: string, code = ''): Promise<{ token: string; account: Account }> {
   const body = await call<{ token: string; account: Account }>('/api/login', {
     method: 'POST',
-    body: JSON.stringify({ user, pass, deviceId: deviceCode, model: 'web' }),
+    body: JSON.stringify({ user, pass, code, deviceId: deviceCode, model: 'web' }),
   })
   saveToken(body.token)
   return body
+}
+
+/** 在已登录的设备上取一个 6 位一次性登录码（给另一台设备登录用） */
+export async function requestLoginCode(): Promise<{ code: string; expiresAt: number }> {
+  const token = savedToken()
+  const body = await call<{ loginCode: string; expiresAt: number }>('/api/login/code', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  })
+  return { code: body.loginCode, expiresAt: body.expiresAt }
 }
 
 export async function fetchMe(token = savedToken()): Promise<Account> {
@@ -240,7 +253,7 @@ export interface AccountState {
   phase: AccountPhase
   account: Account | null
   error: string
-  login: (user: string, pass: string) => Promise<void>
+  login: (user: string, pass: string, code?: string) => Promise<void>
   activate: (code: string) => Promise<void>
   logout: () => void
   reload: () => void
@@ -271,8 +284,8 @@ export function useAccount(): AccountState {
 
   return {
     phase, account, error,
-    login: async (user, pass) => {
-      const body = await login(user, pass)
+    login: async (user, pass, code) => {
+      const body = await login(user, pass, code)
       setAccount(body.account)
       setPhase('ready')
       setError('')

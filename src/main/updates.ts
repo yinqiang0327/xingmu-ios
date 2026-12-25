@@ -120,7 +120,9 @@ export async function checkUpdate(
     const asset: UpdateAsset = { name: urlBasename(url, `xm-${param}-${name}`), url, size, sha256 }
 
     if (result.status === 'available') {
-      return { ...result, canOpenReleases: true, canDownload: true, asset }
+      // desc 一起带出去：渲染层启动时的更新弹窗要显示后台填的更新说明（和 TV 一致）
+      const desc = typeof ver!.desc === 'string' ? ver!.desc.trim() : ''
+      return { ...result, canOpenReleases: true, canDownload: true, asset, ...(desc ? { desc } : {}) }
     }
     return { ...result, canOpenReleases: true }
   } catch { throw new Error(extra.updateFailed) }

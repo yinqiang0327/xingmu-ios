@@ -186,9 +186,9 @@
     place-items: center;
     width: 36px;
     height: 36px;
-    color: var(--c-on-primary);
+    color: var(--c-on-accent);
     pointer-events: auto;
-    background: var(--c-primary);
+    background: var(--c-accent-fill);
     border-radius: var(--r-full);
     box-shadow: var(--sh-2);
     opacity: 0;
@@ -282,7 +282,7 @@
     display: block;
     width: var(--p, 0%);
     height: 100%;
-    background: var(--c-accent);
+    background: var(--c-accent-fill);
     border-radius: 0 var(--r-full) var(--r-full) 0;
   }
 
@@ -608,7 +608,7 @@
     top: auto; right: 0; bottom: 0; left: 0;
     z-index: 1;
     height: 2px;
-    background: var(--c-accent);
+    background: var(--c-accent-fill);
     transform-origin: left center;
     scale: 0 1;
   }
@@ -744,7 +744,7 @@
 
   .app:not([data-mobile]) .eps-ranges__tab[data-active] {
     color: var(--c-accent);
-    background: var(--c-accent-soft);
+    background: var(--c-accent-soft-fill);
   }
 
   .eps {
@@ -780,7 +780,7 @@
   .ep[data-current] {
     font-weight: var(--fw-semibold);
     color: var(--c-accent);
-    background: var(--c-accent-soft);
+    background: var(--c-accent-soft-fill);
   }
 
   /* ── 选集：带标题的分集（综艺、纪录片），一行一条 ──

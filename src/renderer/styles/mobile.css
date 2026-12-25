@@ -21,7 +21,7 @@
     --c-text-3: rgb(var(--paper-rgb) / 0.63);
     --c-text-4: rgb(var(--paper-rgb) / 0.4);
     --c-line: rgb(var(--paper-rgb) / 0.09);
-    --c-accent-soft: rgb(var(--bamboo-rgb) / 0.13);
+    --c-accent-soft: rgb(var(--c-accent-rgb) / 0.13);
     --c-score: #ffd18a;
     --c-danger: #ff8b80;
     --c-scrim: rgb(0 0 0 / 0.58);
@@ -309,7 +309,7 @@
   }
 
   .app[data-mobile] .topbar::before {
-    background: var(--c-bg);
+    background: var(--c-bg-flat);
     border-color: transparent;
     opacity: 1;
     backdrop-filter: none;
@@ -352,7 +352,7 @@
 
   .app[data-mobile] .topbar .field:focus-within {
     background: var(--c-fill-2);
-    box-shadow: inset 0 0 0 1px rgb(var(--bamboo-rgb) / 0.55);
+    box-shadow: inset 0 0 0 1px rgb(var(--c-accent-rgb) / 0.55);
   }
 
   .app[data-mobile] .topbar .field__icon {
@@ -487,7 +487,7 @@
   .app[data-mobile][data-form-factor='tablet'] .tablet-rail__item[aria-current] {
     font-weight: var(--fw-semibold);
     color: var(--c-accent);
-    background: var(--c-accent-soft);
+    background: var(--c-accent-soft-fill);
   }
 
   .app[data-mobile][data-form-factor='tablet'] .tablet-rail__item .icon {
@@ -838,7 +838,7 @@
 
   .app[data-mobile] .bottom-nav__item[aria-current='page'] {
     color: var(--c-accent);
-    background: var(--c-accent-soft);
+    background: var(--c-accent-soft-fill);
   }
 
   @media (orientation: landscape) and (max-height: 500px) {
@@ -1003,8 +1003,8 @@
     width: var(--hero-play);
     height: var(--hero-play);
     padding-left: 2px;
-    color: var(--c-on-primary);
-    background: var(--c-primary);
+    color: var(--c-on-accent);
+    background: var(--c-accent-fill);
     border-radius: var(--r-full);
     box-shadow: var(--sh-2);
   }
@@ -1655,7 +1655,7 @@
   }
 
   :root[data-mobile] .menu__item:is([data-selected], [data-checked]) {
-    background: var(--c-accent-soft);
+    background: var(--c-accent-soft-fill);
     font-weight: var(--fw-semibold);
   }
 
@@ -1769,7 +1769,7 @@
   }
 
   :root[data-mobile] .route-settings__input:focus {
-    border-color: rgb(var(--bamboo-rgb) / 0.6);
+    border-color: rgb(var(--c-accent-rgb) / 0.6);
   }
 
   :root[data-mobile] .route-settings__input::placeholder {
@@ -2009,7 +2009,7 @@
   .app[data-mobile][data-form-factor='tablet'] .filters .chip[aria-pressed='true'] {
     font-weight: var(--fw-semibold);
     color: var(--c-accent);
-    background: var(--c-accent-soft) padding-box;
+    background: var(--c-accent-soft-fill) padding-box;
   }
 
   .app[data-mobile][data-form-factor='tablet'] .filters__expand {
@@ -2115,7 +2115,7 @@
   .app[data-mobile][data-form-factor='phone'] .filters__chips .chip[aria-pressed='true'] {
     font-weight: var(--fw-semibold);
     color: var(--c-accent);
-    background: var(--c-accent-soft) padding-box;
+    background: var(--c-accent-soft-fill) padding-box;
   }
 
   .app[data-mobile][data-form-factor='phone'] .filters__row--sort {
@@ -2168,7 +2168,7 @@
   }
 
   .app[data-mobile][data-form-factor='phone'] .m-search-tabs .tabs__tab[data-active] {
-    background: var(--c-accent-soft) padding-box;
+    background: var(--c-accent-soft-fill) padding-box;
     font-weight: var(--fw-semibold);
   }
 
@@ -2367,7 +2367,7 @@
   .app[data-mobile] .update-progress__fill {
     display: block;
     height: 100%;
-    background: var(--c-accent);
+    background: var(--c-accent-fill);
     border-radius: var(--r-full);
     transition: width var(--dur-2) var(--ease-out);
   }
@@ -2399,7 +2399,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--c-bg);
+    background: #000;
   }
 
   .app[data-mobile][data-form-factor='phone'] .mobile-watch__stage {
@@ -2539,8 +2539,8 @@
 
   .app[data-mobile] .watch-fav[data-favorited] {
     color: var(--c-accent);
-    background: var(--c-accent-soft);
-    box-shadow: inset 0 0 0 1px rgb(var(--bamboo-rgb) / 0.3);
+    background: var(--c-accent-soft-fill);
+    box-shadow: inset 0 0 0 1px rgb(var(--c-accent-rgb) / 0.3);
   }
 
   .app[data-mobile] .watch-head__meta {
@@ -2769,7 +2769,7 @@
 
   .app[data-mobile] .episode-picker__body .ep[data-current] {
     color: var(--c-on-accent);
-    background: var(--c-accent);
+    background: var(--c-accent-fill);
     font-weight: var(--fw-bold);
   }
 
@@ -2816,7 +2816,7 @@
   .app[data-mobile] .eps-ranges__tab[data-active] {
     font-weight: var(--fw-semibold);
     color: var(--c-accent);
-    background: var(--c-accent-soft) padding-box;
+    background: var(--c-accent-soft-fill) padding-box;
     border-block: 5px solid transparent;
   }
 
@@ -2844,7 +2844,7 @@
 
   .app[data-mobile] .watch-eps .ep[data-current] {
     color: var(--c-on-accent);
-    background: var(--c-accent);
+    background: var(--c-accent-fill);
     font-weight: var(--fw-bold);
   }
 
@@ -3069,7 +3069,7 @@
     gap: 16px;
     padding: calc(var(--sat) + 16px) max(16px, var(--sar)) calc(var(--sab) + 16px) max(16px, var(--sal));
     overflow: hidden;
-    background: var(--c-bg);
+    background: #000;
   }
 
   .app[data-mobile][data-form-factor='tablet'] .mobile-watch__stage {
@@ -3584,7 +3584,7 @@
     display: grid;
     place-items: center;
     padding: calc(56px + var(--sat)) max(var(--sp-6), var(--sar)) max(var(--sp-4), var(--sab)) max(var(--sp-6), var(--sal));
-    background: radial-gradient(ellipse at 50% 40%, rgb(var(--bamboo-rgb) / 0.09), transparent 75%), var(--c-bg);
+    background: radial-gradient(ellipse at 50% 40%, rgb(var(--c-accent-rgb) / 0.09), transparent 75%), #000;
     animation: fade-in var(--dur-2) var(--ease-out);
   }
 
@@ -3642,7 +3642,7 @@
   }
 
   .app[data-mobile] .player__remote-seek .slider__range {
-    background: var(--c-accent);
+    background: var(--c-accent-fill);
   }
 
   .app[data-mobile] .player__remote-seek .slider__thumb {
@@ -3668,8 +3668,8 @@
     --icon: 26px;
     width: 54px;
     height: 54px;
-    color: var(--c-on-primary);
-    background: var(--c-primary);
+    color: var(--c-on-accent);
+    background: var(--c-accent-fill);
   }
 
   .app[data-mobile] .player[data-mini] .player__remote {
@@ -3767,7 +3767,7 @@
 
   .app[data-mobile] .player__recovery .btn--primary {
     color: var(--c-on-accent);
-    background: var(--c-accent);
+    background: var(--c-accent-fill);
   }
 
   .app[data-mobile] .player__recovery .icon {
@@ -3973,7 +3973,7 @@
   .app[data-mobile] .line-sheet__item[aria-checked='true'] {
     color: var(--c-accent);
     font-weight: var(--fw-semibold);
-    background: var(--c-accent-soft);
+    background: var(--c-accent-soft-fill);
   }
 
   .app[data-mobile] .line-sheet__item:active {
@@ -4038,7 +4038,7 @@
   .app[data-mobile] .danmu-pop__range::-moz-range-thumb {
     width: 16px;
     height: 16px;
-    background: var(--c-accent);
+    background: var(--c-accent-fill);
     border: 2px solid var(--ink-950);
     border-radius: var(--r-full);
   }
@@ -4576,7 +4576,7 @@
   .app[data-mobile] .spinner {
     flex: none;
     border-top-color: var(--c-accent);
-    border-right-color: rgb(var(--bamboo-rgb) / 0.55);
+    border-right-color: rgb(var(--c-accent-rgb) / 0.55);
     animation: mobile-spin 800ms linear infinite;
   }
 

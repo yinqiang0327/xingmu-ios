@@ -183,7 +183,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #cb9a3c;
+  color: var(--c-accent);
   font-size: 15px;
   letter-spacing: 0.08em;
 }
@@ -261,9 +261,9 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
   color: var(--c-text); transition: border-color 120ms ease, background 120ms ease;
 }
 .member__plan:hover { border-color: var(--c-accent); }
-.member__plan[data-chosen='true'] { border-color: var(--c-accent); background: var(--c-accent-soft); }
+.member__plan[data-chosen='true'] { border-color: var(--c-accent); background: var(--c-accent-soft-fill); }
 .member__plan-name { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--fs-14); }
-.member__plan-name em { font-style: normal; font-size: 10px; padding: 1px 7px; border-radius: 999px; background: var(--c-accent); color: var(--c-on-accent); }
+.member__plan-name em { font-style: normal; font-size: 10px; padding: 1px 7px; border-radius: 999px; background: var(--c-accent-fill); color: var(--c-on-accent); }
 .member__plan-price { color: var(--c-accent); font-size: 24px; font-weight: 700; line-height: 1.1; }
 .member__plan-price small { font-size: 13px; margin-right: 3px; }
 .member__plan-price i { font-style: normal; font-size: 11px; color: var(--c-text-3); }
@@ -275,7 +275,7 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 .member__redeem-row { display: flex; gap: 10px; margin-top: 10px; }
 .member__redeem-row input {
   flex: 1; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--c-line-2);
-  background: var(--c-bg); color: var(--c-text); letter-spacing: 0.04em;
+  background: var(--c-bg-flat); color: var(--c-text); letter-spacing: 0.04em;
 }
 .member__redeem-row input:focus { outline: none; border-color: var(--c-accent); }
 .member__foot { display: flex; justify-content: flex-end; }
@@ -310,10 +310,10 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 .mc-flag {
   position: absolute; top: -1px; right: 14px; z-index: 6;
   display: inline-flex; align-items: center; gap: 4px; padding: 7px 10px 11px;
-  font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: #2a1b05;
-  background: linear-gradient(180deg, #fbe3a6, #e8b44a 62%, #c98f26);
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--c-on-accent);
+  background: var(--c-accent-fill);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
-  box-shadow: 0 6px 14px rgb(232 180 74 / 0.26);
+  box-shadow: 0 6px 14px rgb(var(--c-accent-rgb) / 0.26);
 }
 
 .mc-stickers { position: absolute; top: -13px; right: 8px; display: flex; align-items: flex-start; gap: 5px; z-index: 5; }
@@ -351,7 +351,7 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
   font-size: 9px; letter-spacing: 0.06em; color: #ffd9a8; padding: 2px 5px; margin-bottom: 5px;
   border: 1px solid rgb(255 140 90 / 0.5); background: rgb(224 35 28 / 0.18); border-radius: 5px;
 }
-.mc-price__now { font-size: 25px; line-height: 1; color: #ffb54d; font-weight: 700; }
+.mc-price__now { font-size: 25px; line-height: 1; color: var(--c-accent); font-weight: 700; }
 .mc-price__now small { font-size: 0.46em; margin-right: 1px; }
 .mc-price__was { font-size: 11px; color: var(--c-text-3); text-decoration: line-through; margin-bottom: 2px; }
 .mc-price__free { font-size: 11px; color: #6cd3a8; margin-bottom: 3px; }
@@ -382,7 +382,7 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 .mc-perks svg { flex: none; margin-top: 2px; color: var(--c-accent); }
 .mc-btn {
   margin-top: auto; height: 32px; border-radius: 9px; border: 1px solid var(--c-accent);
-  background: var(--c-accent); color: var(--c-on-accent); font-size: 12px; font-weight: 700; cursor: pointer;
+  background: var(--c-accent-fill); color: var(--c-on-accent); font-size: 12px; font-weight: 700; cursor: pointer;
 }
 .mc-btn--ghost { background: transparent; color: var(--c-text-3); border-color: var(--c-line-2); cursor: default; }
 .mc-note { margin: 0; font-size: var(--fs-13); color: var(--c-text-3); }
@@ -404,7 +404,7 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 .mc-redeem__row { display: flex; gap: 8px; }
 .mc-redeem__row input {
   flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--c-line-2);
-  background: var(--c-bg); color: var(--c-text); letter-spacing: 0.04em;
+  background: var(--c-bg-flat); color: var(--c-text); letter-spacing: 0.04em;
 }
 .mc-redeem__row input:focus { outline: none; border-color: var(--c-accent); }
 .mc-foot { display: flex; justify-content: flex-end; }
@@ -425,7 +425,7 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
   color: var(--c-text-2); font-size: var(--fs-13); text-align: left; cursor: pointer;
 }
 .live__channel:hover { background: var(--c-fill); color: var(--c-text); }
-.live__channel[data-active='true'] { background: var(--c-accent-soft); color: var(--c-accent); border-color: var(--c-accent); }
+.live__channel[data-active='true'] { background: var(--c-accent-soft-fill); color: var(--c-accent); border-color: var(--c-accent); }
 .live__main { display: grid; gap: 12px; }
 .live__stage { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
 .live__video { width: 100%; height: 100%; background: #000; }
@@ -434,13 +434,13 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 .live__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .live__lines { display: inline-flex; gap: 6px; }
 .live__line { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--c-line-2); background: none; color: var(--c-text-2); font-size: 12px; cursor: pointer; }
-.live__line[data-active='true'] { border-color: var(--c-accent); color: var(--c-accent); background: var(--c-accent-soft); }
+.live__line[data-active='true'] { border-color: var(--c-accent); color: var(--c-accent); background: var(--c-accent-soft-fill); }
 .live__guide { border: 1px solid var(--c-line); border-radius: 12px; padding: 12px 14px; max-height: 300px; overflow-y: auto; }
 .live__guide header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 .live__guide header span { color: var(--c-text-4); font-size: 11.5px; }
 .live__guide ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .live__guide li { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 6px 6px; border-radius: 7px; font-size: var(--fs-13); color: var(--c-text-2); }
-.live__guide li[data-playing='true'] { background: var(--c-accent-soft); color: var(--c-accent); font-weight: 600; }
+.live__guide li[data-playing='true'] { background: var(--c-accent-soft-fill); color: var(--c-accent); font-weight: 600; }
 .live__guide time { color: var(--c-text-4); font-variant-numeric: tabular-nums; }
 .live__guide li[data-playing='true'] time { color: var(--c-accent); }
 .live__hint { color: var(--c-text-4); font-size: var(--fs-13); }
@@ -500,14 +500,14 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 .splash[data-leaving='true'] { opacity: 0; pointer-events: none; }
 .splash__glow {
   position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
-  background: radial-gradient(58% 46% at 50% 44%, rgb(232 180 74 / 0.2), rgb(232 180 74 / 0.075) 52%, rgb(232 180 74 / 0) 100%);
+  background: radial-gradient(58% 46% at 50% 44%, rgb(var(--c-accent-rgb) / 0.24), rgb(var(--c-accent-rgb) / 0.09) 52%, rgb(var(--c-accent-rgb) / 0) 100%);
 }
 /* 尺寸一律用固定 px + 断点：老 ROM 的 WebView 不认 clamp()/min()/gap/inset，
    一旦整条声明被丢掉，星标会回落到图片原生的 512px（真机上「巨大」就是这么来的）。
    所以这里：宽高写死上限、间距用 margin-top 不用 gap、定位用 top/left 不用 inset。 */
 .splash__col {
   position: relative; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; padding-bottom: 5vh;
+  align-items: center; justify-content: center;
 }
 .splash__star {
   width: 112px; height: 112px; max-width: 112px; max-height: 112px;
@@ -517,7 +517,7 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 .splash__word {
   margin-top: 14px;
   font-family: var(--font-brush); font-size: 40px; line-height: 1.1;
-  letter-spacing: 0.06em; color: var(--bamboo-300);
+  letter-spacing: 0.06em; color: var(--c-accent);
   animation: splash-word 520ms 120ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 @media (min-width: 600px) {
@@ -570,9 +570,9 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
   appearance: none; cursor: pointer; width: 100%; height: 44px;
   display: flex; align-items: center; justify-content: center; gap: 6px;
   margin-top: 12px; border: 0; border-radius: 12px;
-  background: linear-gradient(100deg, #f6d89b, var(--bamboo-400) 58%, #d09a2f);
-  color: #2a1b05; font-size: 14.5px; font-weight: 700; letter-spacing: 0.02em;
-  box-shadow: 0 8px 20px rgb(232 180 74 / 0.18), inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  background: var(--c-accent-fill);
+  color: var(--c-on-accent); font-size: 14.5px; font-weight: 700; letter-spacing: 0.02em;
+  box-shadow: 0 8px 20px rgb(var(--c-accent-rgb) / 0.18), inset 0 0 0 1px rgb(255 255 255 / 0.22);
   transition: filter 140ms ease, transform 140ms ease;
 }
 .me-upgrade:hover { filter: brightness(1.05); }
@@ -588,9 +588,12 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 .mc-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .mc-tag-current {
   display: inline-flex; align-items: center; gap: 3px; padding: 1.5px 6px;
-  border-radius: 999px; background: var(--c-accent); color: var(--c-on-accent);
+  border-radius: 999px; background: var(--c-accent-fill); color: var(--c-on-accent);
   font-size: 9px; font-weight: 800; letter-spacing: 0.02em;
 }
 
 /* 弹层在小屏/内容变多（如出现「已提交」提示）时不被底部 dock 吃掉 */
 .mc-sheet__card { max-height: min(88vh, 780px); overflow-y: auto; overscroll-behavior: contain; }
+
+/* 登录卡里的解释性小字 */
+.auth-cover__hint { margin: -6px 0 12px; font-size: 12px; line-height: 1.5; color: var(--c-muted); text-align: left; }
