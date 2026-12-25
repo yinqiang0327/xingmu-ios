@@ -1,0 +1,88 @@
+@layer pages {
+  /* ════════════════════════════════════════════════════════════════════
+     榜单页：复用手首页 rank 列表样式，独立路由 /rank
+     ════════════════════════════════════════════════════════════════════ */
+
+  .rankpage {
+    padding-inline: var(--gutter);
+    padding-bottom: 48px;
+    max-width: 1180px;
+    margin-inline: auto;
+    box-sizing: border-box;
+  }
+
+  /* 标题和其它页一样贴内容左边缘（父级已有 padding，不再二次缩进） */
+  .rankpage .page__head { padding-inline: 0; }
+
+  .rankpage__tabbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .rankpage__tabs {
+    display: flex;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    padding: 0 0 var(--sp-4);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .rankpage__tabbar .rankpage__more { flex: none; margin-bottom: var(--sp-4); }
+  .rankpage__tabs::-webkit-scrollbar { display: none; }
+
+  .rankpage__tab {
+    flex: none;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--c-surface-2);
+    color: var(--c-text-dim);
+    font: 600 13px/1 var(--font-sans);
+    box-shadow: inset 0 0 0 1px var(--c-line);
+  }
+  .rankpage__tab[data-active] {
+    background: rgb(var(--bamboo-rgb) / 0.16);
+    color: var(--c-bamboo-text);
+    box-shadow: inset 0 0 0 1px rgb(var(--bamboo-rgb) / 0.45);
+  }
+
+  .rankpage__board {
+    margin: 0 0 var(--sp-6);
+    padding: var(--sp-3) var(--sp-4) var(--sp-2);
+    border-radius: var(--r-lg);
+    background: var(--c-surface);
+    box-shadow: var(--sh-surface);
+  }
+
+  .rankpage__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+
+  .rankpage__title {
+    margin: 0;
+    font: 600 16px/1.3 var(--font-sans);
+    color: var(--c-text);
+  }
+
+  .rankpage__more { font-size: 12px; }
+
+  .rankpage__grid {
+    display: grid;
+    gap: var(--sp-4);
+  }
+
+  @media (min-width: 900px) {
+    .rankpage__grid {
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    }
+
+    .rankpage__grid .rankpage__board { margin-inline: 0; }
+  }
+}

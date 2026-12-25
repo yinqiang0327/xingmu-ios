@@ -1,0 +1,180 @@
+{
+  "name": "xingmu-desktop",
+  "version": "1.2.38",
+  "private": true,
+  "description": "星幕 影视桌面应用",
+  "author": "Xingmu",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "versions:sync": "node scripts/versions.mjs sync",
+    "versions:check": "node scripts/versions.mjs check",
+    "dev": "npm run versions:sync && electron-vite dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:release": "node --test scripts/ci-release.test.mjs scripts/mobile-bundle.test.mjs scripts/packaging.test.mjs scripts/playback-metrics.test.mjs scripts/ios-simulators.test.mjs scripts/ios-https-fixture.test.mjs scripts/ios-run-command.test.mjs",
+    "test:media": "python scripts/generate-fixture-hls.py",
+    "build": "npm run versions:sync && npm run typecheck && electron-vite build",
+    "build:bundle": "npm run versions:sync && electron-vite build",
+    "build:mobile": "npm run versions:sync && node scripts/mobile-bundle.mjs prepare && vite build --config vite.mobile.config.ts && node scripts/mobile-bundle.mjs stamp && node scripts/check-bundles.mjs mobile",
+    "build:tvbox": "vite build --config vite.tvbox.config.ts && node scripts/check-bundles.mjs tv",
+    "sync:mobile:android": "node scripts/mobile-bundle.mjs sync android",
+    "sync:mobile:ios": "node scripts/mobile-bundle.mjs sync ios",
+    "preview": "electron-vite preview",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --win nsis --x64",
+    "dist:win": "npm run build:bundle && electron-builder --win nsis --x64",
+    "dist:mac": "npm run build:bundle && electron-builder --mac dmg --arm64 --x64",
+    "dist:mac:arm64": "npm run build:bundle && electron-builder --mac dmg --arm64",
+    "dist:mac:x64": "npm run build:bundle && electron-builder --mac dmg --x64",
+    "dist:linux": "npm run build:bundle && electron-builder --linux AppImage deb --x64",
+    "test:e2e": "playwright test --project=desktop-live",
+    "test:e2e:fixture": "playwright test --project=desktop-fixture",
+    "test:e2e:mobile": "playwright test --config=playwright.mobile.config.ts",
+    "audit:ads": "esbuild scripts/audit-ads.ts --bundle --platform=node --format=cjs --log-level=warning --outfile=.tmp/audit-ads.cjs && node .tmp/audit-ads.cjs",
+    "probe:filters": "esbuild scripts/probe-filters.ts --bundle --platform=node --format=cjs --log-level=warning --outfile=.tmp/probe-filters.cjs && node .tmp/probe-filters.cjs",
+    "probe:start": "esbuild scripts/probe-start.ts --bundle --platform=node --format=cjs --log-level=warning --outfile=.tmp/probe-start.cjs && node .tmp/probe-start.cjs",
+    "probe:health": "esbuild scripts/probe-source-health.ts --bundle --platform=node --format=cjs --log-level=warning --outfile=.tmp/probe-source-health.cjs && node .tmp/probe-source-health.cjs",
+    "check:rules": "esbuild scripts/check-rule-literals.ts --bundle --platform=node --format=cjs --log-level=warning --outfile=.tmp/check-rule-literals.cjs && node .tmp/check-rule-literals.cjs",
+    "export:drpy": "node scripts/export-drpy-routes.mjs",
+    "probe:sources": "esbuild scripts/probe-sources.ts --bundle --platform=node --format=cjs --log-level=warning --outfile=.tmp/probe-sources.cjs && node .tmp/probe-sources.cjs",
+    "probe:startup": "node scripts/probe-startup.mjs",
+    "sync:search-titles": "esbuild scripts/sync-search-titles.ts --bundle --platform=node --format=cjs --log-level=warning --outfile=.tmp/sync-search-titles.cjs && node .tmp/sync-search-titles.cjs"
+  },
+  "build": {
+    "appId": "com.xingmu.desktop",
+    "productName": "星幕",
+    "directories": {
+      "output": "release",
+      "buildResources": "resources"
+    },
+    "files": [
+      "out/**/*",
+      "resources/**/*",
+      "package.json",
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md",
+      "!node_modules/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "resources/app-icon.png",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "differentialPackage": false,
+      "artifactName": "Xingmu-${version}-Setup.${ext}"
+    },
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "icon": "resources/app-icon.png",
+      "identity": "-",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Xingmu-${version}-mac-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "星幕 ${version}",
+      "format": "ULFO",
+      "sign": false,
+      "writeUpdateInfo": false
+    },
+    "linux": {
+      "category": "AudioVideo;Video",
+      "icon": "resources/app-icon.png",
+      "maintainer": "星幕",
+      "desktop": {
+        "entry": {
+          "Name": "星幕",
+          "Comment": "星幕 影视桌面应用",
+          "Categories": "AudioVideo;Video;",
+          "StartupWMClass": "星幕"
+        }
+      },
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Xingmu-${version}-linux-${arch}.${ext}"
+    },
+    "icon": "build/icon.ico"
+  },
+  "dependencies": {
+    "@base-ui/react": "1.9.0",
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/noto-sans-sc": "5.3.1",
+    "@jitl/quickjs-wasmfile-release-asyncify": "0.32.0",
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@xmldom/xmldom": "0.9.12",
+    "abortcontroller-polyfill": "1.7.8",
+    "core-js": "3.51.0",
+    "crypto-js": "4.2.0",
+    "danmu.js": "1.2.1",
+    "hls.js": "1.7.4",
+    "linkedom": "0.18.15",
+    "quickjs-emscripten-core": "0.32.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "regenerator-runtime": "0.14.1",
+    "resize-observer-polyfill": "1.5.1",
+    "systemjs": "6.15.1"
+  },
+  "overrides": {
+    "@electron/asar": "4.3.4",
+    "glob@^14.0.0": "14.0.6",
+    "minimatch@>=7.0.0 <11.0.8": "11.0.12",
+    "temp@0.9.4": {
+      "rimraf": "$panda-temp-cleanup"
+    },
+    "cross-spawn": "7.1.2",
+    "tar": "8.1.7"
+  },
+  "devDependencies": {
+    "panda-temp-cleanup": "file:scripts/packaging/temp-rimraf",
+    "@csstools/postcss-cascade-layers": "5.0.2",
+    "@csstools/postcss-is-pseudo-class": "6.0.3",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-legacy": "7.2.1",
+    "@vitejs/plugin-react": "5.2.0",
+    "electron": "45.3.2",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "pinyin-pro": "3.29.5",
+    "postcss-logical": "9.0.2",
+    "terser": "5.51.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "5.1.0"
+  }
+}

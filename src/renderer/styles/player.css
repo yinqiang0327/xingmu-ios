@@ -1,0 +1,1119 @@
+/* ════════════════════════════════════════════════════════════════════
+   播放页：沉浸式。没有顶栏，所有控件在鼠标静止 2.5 秒后一起淡出。
+   .player
+   ├─ video.player__video
+   ├─ .player__shade                 上下两道压暗
+   ├─ .player__top                   返回 + 片名 · 集数（同时是窗口拖动区）
+   ├─ .player__center                暂停时的大播放键 / 缓冲圈 / 出错
+   ├─ .osd                           快进、音量的瞬时反馈
+   ├─ .player__skip                  跳过片头
+   ├─ .upnext                        即将播放下一集
+   ├─ .player__bottom                进度条 + 控制行
+   └─ .player__panel                 右侧滑出的选集面板
+   ════════════════════════════════════════════════════════════════════ */
+
+@layer pages {
+  .player {
+    position: absolute;
+    top: 0; right: 0; bottom: 0; left: 0;
+    overflow: hidden;
+    color: var(--c-text);
+    background: #000;
+  }
+
+  .player__video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+    transition: opacity var(--dur-3) var(--ease-out);
+  }
+
+  .player__danmu {
+    position: absolute;
+    top: 0; right: 0; bottom: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .player__source-notice {
+    position: absolute;
+    top: 52px; right: 0; bottom: auto; left: 0;
+    top: 52px; right: 0; bottom: auto; left: 0;
+    top: clamp(52px, 16%, 104px);
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .player[data-mini] .player__source-notice {
+    top: 42px;
+    top: clamp(42px, 23%, 84px);
+  }
+
+  .player__source-notice-track {
+    width: max-content;
+    padding-left: 100%;
+    animation: source-notice-scroll 13s linear both;
+  }
+
+  .player__source-notice-pill {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: max-content;
+    padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2);
+    border: 1px solid var(--c-line-2);
+    border-radius: var(--r-full);
+    background: var(--c-glass-strong);
+    color: var(--c-text);
+    font-size: clamp(var(--fs-14), 1.4vw, var(--fs-18));
+    font-weight: var(--fw-medium);
+    line-height: var(--lh-snug);
+    white-space: nowrap;
+  }
+
+  .player__source-notice-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--sp-6);
+    height: var(--sp-6);
+    border-radius: var(--r-full);
+    background: var(--c-danger-soft);
+    color: var(--c-danger);
+  }
+
+  .player[data-paused] .player__source-notice-track,
+  .player[data-waiting] .player__source-notice-track {
+    animation-play-state: paused;
+  }
+
+  @keyframes source-notice-scroll {
+    from { transform: translateX(0); }
+    to { transform: translateX(-100%); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .player__source-notice-track {
+      width: auto;
+      padding-left: 0;
+      animation-name: source-notice-still;
+      animation-duration: 8s !important;
+    }
+
+    .player__source-notice-pill {
+      max-width: calc(100% - var(--sp-6));
+      margin-inline: auto;
+      border-radius: var(--r-md);
+      white-space: normal;
+    }
+
+    @keyframes source-notice-still {
+      from, to { opacity: 1; }
+    }
+  }
+
+  .player__danmu-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .player__danmu-btn--on {
+    color: var(--c-accent);
+  }
+
+  .player__danmu-cfg {
+    padding-inline: var(--sp-2);
+  }
+
+  .danmu-pop {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + var(--sp-3));
+    z-index: var(--z-popover);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 364px;
+    max-height: min(680px, calc(100vh - 116px));
+    padding: 14px var(--sp-4);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    background: var(--c-glass-strong);
+    border: 1px solid var(--c-line-2);
+    border-radius: var(--r-lg);
+    box-shadow: var(--sh-3);
+    backdrop-filter: var(--blur-glass);
+  }
+
+  .danmu-pop__head {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .danmu-pop__title {
+    font-size: var(--fs-14);
+    font-weight: var(--fw-semibold);
+    color: var(--c-text);
+  }
+
+  .danmu-pop__status {
+    overflow: hidden;
+    font-size: var(--fs-12);
+    color: var(--c-text-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .danmu-pop__row {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+  }
+
+  .danmu-pop__row--col {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .danmu-pop__label {
+    flex: none;
+    min-width: 56px;
+    font-size: var(--fs-12);
+    color: var(--c-text-2);
+  }
+
+  .danmu-pop__range {
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+    cursor: pointer;
+    accent-color: var(--c-accent);
+  }
+
+  .danmu-pop__range::-webkit-slider-runnable-track {
+    height: 4px;
+    background: rgb(var(--paper-rgb) / 0.32);
+    border-radius: var(--r-full);
+  }
+
+  .danmu-pop__range::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    appearance: none;
+    background: var(--c-accent);
+    border: 2px solid var(--ink-950);
+    border-radius: var(--r-full);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+  }
+
+  .app:not([data-mobile]) .danmu-pop {
+    bottom: calc(100% + var(--sp-6));
+    max-height: min(680px, calc(100vh - var(--bar-h) - 108px));
+  }
+
+  @media (max-width: 860px) {
+    .app:not([data-mobile]) .player__danmu-wrap {
+      position: static;
+    }
+
+    .app:not([data-mobile]) .danmu-pop {
+      right: var(--gutter);
+      bottom: calc(100% + var(--sp-2));
+      width: min(364px, calc(100% - 2 * var(--gutter)));
+    }
+  }
+
+  .danmu-pop__val {
+    min-width: 36px;
+    font-size: var(--fs-12);
+    font-variant-numeric: tabular-nums;
+    color: var(--c-text-2);
+    text-align: right;
+  }
+
+  .danmu-pop__chips,
+  .danmu-pop__sources,
+  .danmu-pop__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+  }
+
+  .danmu-pop__chips .chip,
+  .danmu-pop__sources .chip,
+  .danmu-pop__tags .chip {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    height: 26px;
+    padding-inline: var(--sp-2);
+    font-size: var(--fs-12);
+  }
+
+  .danmu-pop__swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--r-full);
+  }
+
+  .danmu-pop__swatch--colorful {
+    background: conic-gradient(#ffd166, #ff8fa3, #c8a8ff, #7ce8ff, #8cf0b5, #ffd166);
+  }
+
+  .danmu-pop__subhead {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .danmu-pop__subhead-right {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+  }
+
+  .danmu-pop__meta {
+    font-size: var(--fs-12);
+    font-variant-numeric: tabular-nums;
+    color: var(--c-text-3);
+  }
+
+  .danmu-pop__clear {
+    padding: 0;
+    font-size: var(--fs-12);
+    color: var(--c-text-3);
+    cursor: pointer;
+    background: none;
+    border: none;
+    transition: color var(--dur-1);
+  }
+
+  .danmu-pop__clear:hover {
+    color: var(--c-text);
+  }
+
+  .danmu-pop__sources .chip,
+  .danmu-pop__tag {
+    max-width: 100%;
+  }
+
+  .danmu-pop__sources .chip > span,
+  .danmu-pop__tag > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .danmu-pop__tag-x {
+    font-size: var(--fs-14);
+    line-height: 1;
+    opacity: 0.7;
+  }
+
+  .danmu-pop__search {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+  }
+
+  .danmu-pop__input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding-inline: var(--sp-2);
+    font-size: var(--fs-12);
+    color: var(--c-text);
+    background: var(--c-surface);
+    border: 1px solid var(--c-line-2);
+    border-radius: var(--r-sm);
+  }
+
+  /* 出错时把停住的画面压暗，保证「播放失败」在任何画面上都看得清 */
+  .player[data-error] .player__video {
+    opacity: 0.28;
+  }
+
+  .player__shade {
+    position: absolute;
+    top: 0; right: 0; bottom: 0; left: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(to bottom, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.24) 12%, rgb(0 0 0 / 0) 26%),
+      linear-gradient(to top, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.44) 14%, rgb(0 0 0 / 0) 34%);
+    transition: opacity var(--dur-3) var(--ease-out);
+  }
+
+  .player__top {
+    position: absolute;
+    top: 0; right: 0; bottom: auto; left: 0;
+    display: flex;
+    gap: var(--sp-3);
+    align-items: center;
+    height: var(--bar-h);
+    padding-right: calc(var(--winctl-w) + var(--sp-2));
+    padding-left: calc(var(--gutter) - var(--sp-3));
+    transition:
+      opacity var(--dur-3) var(--ease-out),
+      translate var(--dur-3) var(--ease-out);
+  }
+
+  .player__heading {
+    display: flex;
+    gap: var(--sp-3);
+    align-items: baseline;
+    min-width: 0;
+  }
+
+  .player__title {
+    overflow: hidden;
+    font-size: var(--fs-16);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-snug);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .player__ep {
+    flex: none;
+    font-size: var(--fs-14);
+    line-height: var(--lh-snug);
+    color: var(--c-text-2);
+  }
+
+  .player__cast {
+    flex: none;
+    margin-inline-start: auto;
+  }
+
+  .player__cast[data-active] {
+    color: var(--c-accent);
+  }
+
+  .player__cast-status {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+    max-width: calc(100% - 48px);
+    padding: var(--sp-2) var(--sp-3);
+    color: var(--c-text);
+    background: var(--c-glass-strong);
+    border-radius: var(--r-md);
+    font-size: var(--fs-13);
+  }
+
+  .player__cast-status .icon {
+    flex: none;
+    color: var(--c-accent);
+  }
+
+  /* ── 中央：大播放键 / 缓冲 / 出错 ── */
+  .player__center {
+    position: absolute;
+    top: 0; right: 0; bottom: 0; left: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  .player__center > * {
+    grid-area: 1 / 1;
+  }
+
+  .player__bigplay {
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    color: var(--c-text);
+    pointer-events: auto;
+    background: rgb(var(--ink-rgb) / 0.5);
+    border-radius: var(--r-full);
+    box-shadow: inset 0 0 0 1px var(--c-line-2);
+    opacity: 0;
+    scale: 0.86;
+    backdrop-filter: var(--blur-soft);
+    transition:
+      opacity var(--dur-2) var(--ease-out),
+      scale var(--dur-2) var(--ease-out),
+      background var(--dur-1);
+  }
+
+  .player__bigplay .icon {
+    --icon: 32px;
+
+    translate: 2px 0;
+  }
+
+  .player__bigplay:hover {
+    background: rgb(var(--ink-rgb) / 0.7);
+  }
+
+  .player[data-paused] .player__bigplay {
+    opacity: 1;
+    scale: 1;
+  }
+
+  .player:not([data-paused]) .player__bigplay {
+    pointer-events: none;
+  }
+
+  .player .spinner {
+    width: 44px;
+    height: 44px;
+    opacity: 0;
+    transition: opacity var(--dur-2);
+  }
+
+  .player[data-waiting] .spinner {
+    opacity: 1;
+  }
+
+  .player[data-waiting] .player__bigplay {
+    opacity: 0;
+  }
+
+  .player__error {
+    display: none;
+    pointer-events: auto;
+  }
+
+  .player[data-error] .player__error {
+    display: grid;
+  }
+
+  .player[data-error] .player__bigplay,
+  .player[data-error] .spinner {
+    display: none;
+  }
+
+  /* ── 瞬时反馈 ── */
+  .osd {
+    position: absolute;
+    top: calc(var(--bar-h) + var(--sp-4));
+    left: 50%;
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+    height: 40px;
+    padding-inline: var(--sp-4);
+    font-size: var(--fs-14);
+    font-weight: var(--fw-medium);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    pointer-events: none;
+    background: var(--c-glass-strong);
+    border-radius: var(--r-full);
+    opacity: 0;
+    translate: -50% -6px;
+    backdrop-filter: var(--blur-glass);
+    transition:
+      opacity var(--dur-2) var(--ease-out),
+      translate var(--dur-2) var(--ease-out);
+  }
+
+  .osd[data-open] {
+    opacity: 1;
+    translate: -50% 0;
+  }
+
+  /* ── 底部控制区 ── */
+  .player__bottom {
+    position: absolute;
+    top: auto; right: 0; bottom: 0; left: 0;
+    padding: 0 calc(var(--gutter) - var(--sp-2)) var(--sp-4);
+    transition:
+      opacity var(--dur-3) var(--ease-out),
+      translate var(--dur-3) var(--ease-out);
+  }
+
+  .player__bottom[hidden] {
+    display: none;
+  }
+
+  .player__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    margin-top: var(--sp-1);
+  }
+
+  .player__group {
+    display: flex;
+    gap: var(--sp-1);
+    align-items: center;
+  }
+
+  .player__bar .icon-btn {
+    width: 44px;
+    height: 44px;
+    color: var(--c-text);
+  }
+
+  .player__bar .btn--ghost {
+    color: var(--c-text);
+  }
+
+  .player__play .icon {
+    --icon: 28px;
+  }
+
+  .player__time {
+    margin-left: var(--sp-3);
+    font-size: var(--fs-13);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--c-text);
+    white-space: nowrap;
+  }
+
+  .player__time span {
+    color: var(--c-text-3);
+  }
+
+  /* 音量：悬停图标时滑杆向右展开 */
+  .player__volume {
+    display: flex;
+    align-items: center;
+  }
+
+  .player__volume .slider {
+    width: 0;
+    opacity: 0;
+    transition:
+      width var(--dur-2) var(--ease-out),
+      opacity var(--dur-2),
+      margin var(--dur-2) var(--ease-out);
+  }
+
+  .player__volume:hover .slider,
+  .player__volume:focus-within .slider,
+  .player__volume .slider[data-dragging] {
+    width: 84px;
+    margin-inline: var(--sp-1) var(--sp-3);
+    opacity: 1;
+  }
+
+  /* ── 进度条：自己实现（需要缓冲段和悬停时间），位置由自定义属性驱动
+        --p-ratio 已播放比例(0–1)  --p 已播放百分比  --b 已缓冲  --h 悬停位置  ── */
+  .seek {
+    position: relative;
+    height: 20px;
+    margin-inline: var(--sp-2);
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  .seek__track {
+    position: absolute;
+    top: 8px; right: 0; bottom: auto; left: 0;
+    height: 4px;
+    overflow: hidden;
+    background: rgb(var(--paper-rgb) / 0.2);
+    border-radius: var(--r-full);
+    transition: scale var(--dur-1) var(--ease-out);
+  }
+
+  .seek:hover .seek__track,
+  .seek[data-dragging] .seek__track {
+    scale: 1 1.5;
+  }
+
+  .seek__buffer,
+  .seek__played {
+    position: absolute;
+    top: 0; right: auto; bottom: 0; left: 0;
+  }
+
+  .seek__buffer {
+    width: var(--b, 0%);
+    background: rgb(var(--paper-rgb) / 0.26);
+  }
+
+  .seek__played {
+    width: 100%;
+    background: var(--c-accent);
+    transform: scaleX(var(--p-ratio, 0));
+    transform-origin: left center;
+    will-change: transform;
+  }
+
+  .seek__thumb {
+    position: absolute;
+    top: 3px;
+    left: var(--p, 0%);
+    width: 14px;
+    height: 14px;
+    background: var(--paper-50);
+    border-radius: var(--r-full);
+    box-shadow: var(--sh-1);
+    translate: -50% 0;
+    scale: 0;
+    transition: scale var(--dur-1) var(--ease-out);
+  }
+
+  .seek:hover .seek__thumb,
+  .seek[data-dragging] .seek__thumb,
+  .seek:focus-visible .seek__thumb {
+    scale: 1;
+  }
+
+  .seek__tip {
+    position: absolute;
+    bottom: 24px;
+    left: clamp(24px, var(--h, 0%), calc(100% - 24px));
+    display: grid;
+    place-items: center;
+    height: 26px;
+    padding-inline: var(--sp-2);
+    font-size: var(--fs-12);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    pointer-events: none;
+    background: var(--c-raised-2);
+    border-radius: var(--r-sm);
+    box-shadow: var(--sh-2);
+    opacity: 0;
+    translate: -50% 0;
+    transition: opacity var(--dur-1);
+  }
+
+  .seek:hover .seek__tip,
+  .seek[data-dragging] .seek__tip {
+    opacity: 1;
+  }
+
+  /* ── 跳过片头 / 即将播放 ── */
+  /* 这两个都一直挂在页面上，显示 / 隐藏只切换 data-open */
+  .player__skip {
+    position: absolute;
+    right: var(--gutter);
+    bottom: 116px;
+    visibility: hidden;
+    opacity: 0;
+    translate: 12px 0;
+    transition:
+      opacity var(--dur-2) var(--ease-out),
+      translate var(--dur-3) var(--ease-out),
+      background var(--dur-1),
+      visibility 0s linear var(--dur-3);
+  }
+
+  .player__skip[data-open] {
+    visibility: visible;
+    opacity: 1;
+    translate: 0 0;
+    transition-delay: 0s;
+  }
+
+  .upnext {
+    position: absolute;
+    right: var(--gutter);
+    bottom: 116px;
+    width: 300px;
+    padding: var(--sp-5);
+    visibility: hidden;
+    background: var(--c-glass-strong);
+    border-radius: var(--r-lg);
+    box-shadow: var(--sh-3);
+    opacity: 0;
+    translate: 0 12px;
+    backdrop-filter: var(--blur-glass);
+    transition:
+      opacity var(--dur-3) var(--ease-out),
+      translate var(--dur-3) var(--ease-out),
+      visibility 0s linear var(--dur-3);
+  }
+
+  .upnext[data-open] {
+    visibility: visible;
+    opacity: 1;
+    translate: 0 0;
+    transition-delay: 0s;
+  }
+
+  .upnext__label {
+    font-size: var(--fs-12);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--lh-snug);
+    color: var(--c-text-3);
+  }
+
+  .upnext__title {
+    margin-top: var(--sp-1);
+    overflow: hidden;
+    font-size: var(--fs-16);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-snug);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .upnext__actions {
+    display: flex;
+    gap: var(--sp-2);
+    margin-top: var(--sp-4);
+  }
+
+  /* ── 选集面板 ── */
+  .player__panel {
+    position: absolute;
+    top: 0; right: 0; bottom: 0; left: auto;
+    z-index: var(--z-panel);
+    display: flex;
+    flex-direction: column;
+    width: 380px;
+    padding-top: var(--bar-h);
+    background: var(--c-glass-strong);
+    border-left: 1px solid var(--c-line);
+    translate: 100% 0;
+    visibility: hidden;
+    backdrop-filter: var(--blur-glass);
+    transition:
+      translate var(--dur-3) var(--ease-out),
+      visibility 0s linear var(--dur-3);
+  }
+
+  .player__panel[data-open] {
+    translate: 0 0;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .episode-picker__head {
+    display: flex;
+    flex: none;
+    gap: 10px;
+    align-items: center;
+    padding: 0 var(--sp-4) var(--sp-4) var(--sp-6);
+  }
+
+  .episode-picker__head .watch-eps__count {
+    margin-right: auto;
+    overflow: hidden;
+    font-size: var(--fs-12);
+    color: var(--c-text-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .episode-picker__head .text-btn {
+    gap: 5px;
+    height: 44px;
+    font-size: var(--fs-14);
+    color: var(--c-text-2);
+  }
+
+  .episode-jump {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    margin: 0 var(--gutter) 8px;
+  }
+
+  .episode-jump .field__input {
+    height: 44px;
+    padding-inline: 16px;
+    font-size: 16px;
+    background: var(--c-fill);
+    border-radius: var(--r-full);
+    box-shadow: inset 0 0 0 1px var(--c-line-2);
+  }
+
+  .episode-jump .field__input:focus {
+    box-shadow: inset 0 0 0 1px var(--c-accent);
+  }
+
+  .episode-jump .btn {
+    height: 44px;
+    color: var(--c-on-accent);
+    background: var(--c-accent);
+  }
+
+  .episode-jump [role='status'] {
+    grid-column: 1 / -1;
+    font-size: var(--fs-13);
+    color: var(--c-danger);
+  }
+
+  .app:not([data-mobile]) .player__panel {
+    --gutter: var(--sp-6);
+  }
+
+  .app[data-fullscreen]:not([data-mobile]) .player__panel {
+    padding-top: var(--sp-5);
+  }
+
+  .app:not([data-mobile]) .player__panel .eps-ranges {
+    margin: 0 var(--gutter) var(--sp-3);
+  }
+
+  .player__panel-title {
+    font-size: var(--fs-18);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-snug);
+  }
+
+  .episode-picker__body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 4px var(--gutter) var(--sp-6);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scroll-padding-block: var(--sp-2);
+  }
+
+  .player__panel .eps {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+
+  /* ── 鼠标静止：控件淡出、光标隐藏 ── */
+  .player[data-idle] {
+    cursor: none;
+  }
+
+  .player[data-idle] .player__top {
+    pointer-events: none;
+    opacity: 0;
+    translate: 0 -8px;
+  }
+
+  .player[data-idle] .player__bottom {
+    pointer-events: none;
+    opacity: 0;
+    translate: 0 8px;
+  }
+
+  .player[data-idle] .player__shade {
+    opacity: 0;
+  }
+
+  .app:has(.player[data-idle]) .winctl {
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  /* 全屏时不需要窗口按钮。进入全屏后给 .app 加 data-fullscreen */
+  .app[data-fullscreen] .winctl {
+    display: none;
+  }
+  /* ── 片头 / 片尾面板 ── */
+  /* 桌面端：贴右侧的窄面板；手机端的底部小卡片 / 横屏右侧抽屉在下面 */
+  .player__panel--intro {
+    width: 312px;
+  }
+
+  .player__intro-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 0 8px 10px 18px;
+  }
+
+  .player__intro-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: var(--fs-15);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-snug);
+    color: var(--c-text);
+  }
+
+  .player__intro-now {
+    flex: none;
+    padding: 2px 8px;
+    margin-left: 8px;
+    font-size: var(--fs-11);
+    font-variant-numeric: tabular-nums;
+    color: var(--c-text-3);
+    background: var(--c-fill);
+    border-radius: 999px;
+  }
+
+  .player__intro-close {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    margin-left: 4px;
+  }
+
+  .player__intro-list {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    padding: 0 14px;
+  }
+
+  .player__intro-row {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 11px 12px;
+    color: var(--c-text);
+    text-align: start;
+    background: var(--c-fill);
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
+    transition:
+      background var(--dur-1) var(--ease-out),
+      border-color var(--dur-1) var(--ease-out);
+  }
+
+  .player__intro-row + .player__intro-row {
+    margin-top: 8px;
+  }
+
+  .player__intro-row:hover,
+  .player__intro-row:focus-visible {
+    background: var(--c-fill-2);
+    border-color: var(--c-accent);
+    outline: none;
+  }
+
+  .player__intro-row:active {
+    background: var(--c-fill-3);
+  }
+
+  .player__intro-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .player__intro-text strong {
+    font-size: var(--fs-14);
+    font-weight: var(--fw-semibold);
+    line-height: 1.35;
+  }
+
+  .player__intro-text small {
+    margin-top: 1px;
+    font-size: var(--fs-11);
+    line-height: 1.35;
+    color: var(--c-text-3);
+  }
+
+  .player__intro-value {
+    flex: none;
+    margin-left: 10px;
+    font-size: var(--fs-13);
+    font-variant-numeric: tabular-nums;
+    color: var(--c-text-3);
+  }
+
+  .player__intro-row[data-set='true'] .player__intro-text strong,
+  .player__intro-row[data-set='true'] .player__intro-value {
+    color: var(--c-accent);
+  }
+
+  .player__intro-foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 8px 18px 0;
+  }
+
+  .player__intro-hint,
+  .player__intro-inherit {
+    font-size: var(--fs-11);
+    line-height: 1.4;
+    color: var(--c-text-3);
+  }
+
+  .player__intro-inherit {
+    color: var(--c-accent);
+  }
+
+  .player__intro-clear {
+    padding: 4px 0;
+    margin-left: auto;
+    font-size: var(--fs-12);
+    color: var(--c-danger);
+    background: none;
+    border: 0;
+  }
+
+  /* 进度条上的「片头结束 / 片尾开始」标记 */
+  .seek__mark {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--c-accent);
+    opacity: 0.9;
+  }
+
+  /* 手机端：竖屏是底部小卡片（内容自适应，不再占大半屏），横屏改成右侧窄抽屉。
+     挂在应用根节点，避免被内嵌播放器的小高度裁掉。 */
+  .player__intro-scrim {
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
+    z-index: calc(var(--z-panel) - 1);
+    background: rgb(0 0 0 / 0.3);
+  }
+
+  .player__intro-sheet {
+    position: fixed;
+    top: auto; right: 0; bottom: 0; left: 0;
+    z-index: var(--z-panel);
+    display: flex;
+    flex-direction: column;
+    max-height: 60vh;
+    padding: 10px 0 calc(14px + env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+    background: var(--c-raised);
+    border-top: 1px solid var(--c-line-2);
+    border-radius: 18px 18px 0 0;
+    box-shadow: var(--sh-3);
+    animation: intro-sheet-in var(--dur-3) var(--ease-out);
+  }
+
+  /* 全屏：与选集 / 倍速同一个侧面抽屉，贴右边、左侧圆角、内容垂直居中。
+     用 data-drawer 而不是 orientation 媒体查询：手机全屏时安卓壳并不转窗口，
+     而是把 .app 整体旋转 90°，orientation 永远是 portrait，媒体查询等于死代码。
+     这里定位挂在 .player 上（absolute），和选集面板同一套坐标系，尺寸只是更窄。 */
+  .player__intro-sheet[data-drawer='true'] {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: 272px;
+    height: auto;
+    max-height: none;
+    justify-content: center;
+    padding: 10px 0;
+    background: var(--c-glass-strong);
+    border-top: 0;
+    border-left: 1px solid var(--c-line);
+    border-radius: var(--r-lg) 0 0 var(--r-lg);
+    box-shadow: none;
+    animation: intro-drawer-in var(--dur-3) var(--ease-out);
+  }
+
+  @keyframes intro-sheet-in {
+    from { transform: translate3d(0, 100%, 0); }
+
+    to { transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes intro-drawer-in {
+    from { transform: translate3d(100%, 0, 0); }
+
+    to { transform: translate3d(0, 0, 0); }
+  }
+
+}

@@ -1,0 +1,10 @@
+{
+  "platform": "mobile",
+  "entry": "assets/index-MGMVWh1W.js",
+  "staticBytes": 150728,
+  "staticChunks": 2,
+  "dynamicChunks": 69,
+  "wasmBytes": [
+    1027523
+  ]
+}

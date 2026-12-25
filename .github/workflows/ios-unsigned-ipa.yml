@@ -1,0 +1,96 @@
+name: iOS unsigned ipa
+
+# 出未签名 ipa：签名由用户自己做（Sideloadly / Azule / TrollStore / 自己的证书）
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS runner 标签（arm64 容量紧张时可换 macos-15-intel / macos-26-intel）'
+        required: false
+        default: 'macos-15-intel'
+        type: string
+  # 不再随 push 自动触发：macOS runner 按 Linux 的 10 倍计费，且自动触发时
+  # 连续推送会被 concurrency 取消（取消的分钟照样计费）。要出包时手动 dispatch。
+  # （2026-12-25 关掉，本月额度已见底）
+
+# 同一分支只保留最新一次：避免手动连点两次时互相抢槽位
+concurrency:
+  group: ios-unsigned-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # arm64 的 macos-15 长期容量告急（"not acquired by Runner of type hosted"），
+    # 默认走 Intel 池；需要换池时用 workflow_dispatch 的 runner 参数，不用改文件
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: 安装前端依赖
+        run: npm ci --no-audit --no-fund
+
+      - name: 构建手机端前端（dist-mobile）
+        run: npm run build:mobile
+
+      - name: 把前端产物塞进 iOS 壳的 WebBundle
+        run: |
+          rm -rf ios/App/WebBundle
+          mkdir -p ios/App/WebBundle
+          cp -R dist-mobile/. ios/App/WebBundle/
+          echo "--- WebBundle 内容 ---"
+          ls -1 ios/App/WebBundle | head -20
+          du -sh ios/App/WebBundle
+
+      - name: 安装 xcodegen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        working-directory: ios
+        run: |
+          xcodegen generate
+          ls -d *.xcodeproj
+
+      - name: 构建（不签名）
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ios/Panda.xcodeproj \
+            -scheme Panda \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-ios \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tail -60
+
+      - name: 打包成 ipa
+        run: |
+          APP=$(find build-ios/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "APP=$APP"
+          test -n "$APP"
+          rm -rf out Payload
+          mkdir -p out Payload
+          cp -R "$APP" Payload/
+          cp -R "$APP" out/  # 同时留一份 .app 原始产物，签名工具也能直接吃
+          zip -qry "out/Xingmu-unsigned.ipa" Payload
+          rm -rf Payload
+          echo "--- 产物 ---"
+          ls -lh out
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: xingmu-ios-unsigned
+          path: out/
+          retention-days: 7
+          if-no-files-found: error

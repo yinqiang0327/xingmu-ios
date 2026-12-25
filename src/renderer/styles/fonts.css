@@ -1,0 +1,13 @@
+/* ════════════════════════════════════════════════════════════════════
+   品牌字体：志莽行书（与 TV 端 assets/fonts/ZhiMangXing-Regular.ttf 同一份）
+   只给品牌字标、首页 hero 片名、区块标题、板块页大标题、榜单序号用。
+   ════════════════════════════════════════════════════════════════════ */
+
+@font-face {
+  font-family: 'Zhi Mang Xing';
+  src: url('../brand/zhi-mang-xing.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  /* 用 block 而不是 swap：4MB 行书在真机上加载期间先显示系统字体，用户会看到字标「变了个字体」，宁可不显示也不要跳 */
+  font-display: block;
+}
