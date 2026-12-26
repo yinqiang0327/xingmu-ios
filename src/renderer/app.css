@@ -511,7 +511,7 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 }
 .splash__star {
   width: 112px; height: 112px; max-width: 112px; max-height: 112px;
-  display: block; object-fit: contain; color: #cb9a3c;
+  display: block; object-fit: contain; color: var(--c-accent);
   animation: splash-star 520ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 .splash__word {
@@ -580,7 +580,7 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 .me-upgrade__arrow { width: 16px; height: 16px; flex: none; }
 
 /* 鉴权遮挡里的品牌行也用同一颗星 */
-.auth-cover__mark { width: auto; height: 20px; display: block; object-fit: contain; color: #cb9a3c; }
+.auth-cover__mark { width: auto; height: 20px; display: block; object-fit: contain; color: var(--c-accent); }
 
 /* 会员卡：二维码尺寸（换到 mc-pay 容器后仍按 TV 的 168~200 给） */
 .mc-pay img { width: min(200px, 62vw); height: auto; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 10px; }

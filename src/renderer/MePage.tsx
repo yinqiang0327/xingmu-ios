@@ -17,7 +17,7 @@ function netGrade(ms: number | undefined) {
   if (ms === undefined) return { text: '点一下测速', color: 'var(--c-text-3)', ms: undefined as number | undefined }
   if (ms < 0) return { text: '连不上服务器', color: '#E5534B', ms: -1 }
   if (ms < 80) return { text: '优秀', color: '#59C98B', ms }
-  if (ms < 200) return { text: '良好', color: '#E8B44A', ms }
+  if (ms < 200) return { text: '良好', color: 'var(--c-accent)', ms }
   return { text: '偏慢', color: '#FF8A3D', ms }
 }
 
