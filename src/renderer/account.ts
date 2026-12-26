@@ -52,6 +52,10 @@ export interface Account {
   cardKind?: string
   cardEndAt?: number
   createdAt?: number
+  /** 会员到期后收藏/历史还能保留的天数（服务端 keepDays，默认 7） */
+  keepDays?: number
+  /** 上述保留期还剩几天 */
+  keepLeftDays?: number
 }
 
 export class AccountError extends Error {
@@ -148,6 +152,10 @@ export interface Order {
   status: string
   createdAt: number
   cardCode?: string
+  /** 付款方式：qr 扫码 / card 卡密（卡密与后补的订单金额是 0，界面显示「卡密」不显示 ¥0） */
+  pay?: string
+  /** 这笔订单对应卡的到期时间（0 = 永久或未知） */
+  expireAt?: number
 }
 
 export async function createOrder(plan: string): Promise<{ order: Order; repeat?: boolean }> {
@@ -192,7 +200,7 @@ export async function changePassword(newPass: string): Promise<Account> {
   return body.account
 }
 
-export type GateCode = '' | 'nologin' | 'expired' | 'disabled' | 'device' | 'offline'
+export type GateCode = '' | 'nologin' | 'expired' | 'disabled' | 'device' | 'kicked' | 'offline'
 
 export interface GateResult {
   ok: boolean

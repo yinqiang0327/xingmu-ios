@@ -6,6 +6,7 @@ import {
   register as apiRegister, savedToken, type Account, type GateCode,
 } from './account'
 import { StarMark } from './brand/StarMark'
+import { AccountField } from './brand/AccountField'
 import { Splash } from './Splash'
 import { t } from '../contract/copy'
 
@@ -94,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (result.code === 'disabled') { setBlocked('disabled'); setMessage('这个账号已被停用') }
         else if (result.code === 'expired') { setBlocked('expired'); setMessage('会员已到期') }
         else if (result.code === 'nologin') { setBlocked('nologin'); setMessage('登录已失效，请重新登录') }
+        else if (result.code === 'kicked') { setBlocked('kicked'); setMessage('这个账号刚在另一台设备登录，这台被顶掉了。') }
         else {
           if (result.limits) setLimits(result.limits)
           setLinePicker(result.lp === 1)
@@ -142,12 +144,20 @@ export function AuthCover() {
   const [pending, setPending] = useState(false)
 
   const copy = (() => {
-    if (auth.blocked === 'expired') return { title: '会员已到期', desc: '续费后就能继续看了。卡密可以找客服要，也可以在「我的」里兑换。' }
+    if (auth.blocked === 'expired') {
+      const keep = auth.account?.keepDays ?? 7
+      const left = auth.account?.keepLeftDays
+      const keepText = left != null && left > 0 ? `收藏和历史还保留 ${left} 天，续费后原样回来。` : `收藏和历史到期后保留 ${keep} 天，别拖太久。`
+      return { title: '会员已到期', desc: `续费后就能继续看了。${keepText}卡密可以找客服要，也可以在「我的」里兑换。` }
+    }
     if (auth.blocked === 'disabled') return { title: '这个账号已停用', desc: auth.message || '如需恢复，请联系客服。' }
+    if (auth.blocked === 'kicked') return { title: '账号已在另一台设备登录', desc: auth.message || '这个账号刚在另一台设备登录，这台被顶掉了。想在这台继续看，点「重新登录」就行。' }
     if (auth.blocked === 'device') return { title: '这台设备不能播放', desc: auth.message || '登录设备数已满，可以在「我的」里解绑不用的设备，或者联系客服。' }
     if (auth.blocked === 'offline') return { title: '网络连不上', desc: '这台设备还没连上服务器。换个网络（比如手机热点）再点重试；一直不行就联系客服。' }
     return { title: '账号还没就绪', desc: '这台设备会自动生成账号，稍等一下再试；也可以输入已有账号的密码登录。' }
   })()
+  // 永久卡没有「升级」这回事，被顶号时只留「重新登录 / 找客服」
+  const canUpgrade = !auth.account?.permanent
 
   const submit = async () => {
     setError('')
@@ -170,13 +180,13 @@ export function AuthCover() {
       {mode
         ? <>
           <label className="auth-cover__field"><span>账号</span>
-            <input value={user} autoFocus onChange={event => setUser(event.target.value)} placeholder="只输「星幕」后面那段，例如 kqfgqhfg" /></label>
-          <p className="auth-cover__hint">账号前面固定是「星幕」，不用自己打；老的 6 位号直接输数字。</p>
+            <AccountField value={user} onChange={setUser} autoFocus /></label>
+          <p className="auth-cover__hint">前面的「星幕」是固定的，不用自己打；老的 6 位纯数字号直接填数字。</p>
           <label className="auth-cover__field"><span>密码</span>
             <input type="password" value={pass} onChange={event => setPass(event.target.value)} placeholder="默认 123456，改过就填新密码" /></label>
-          <label className="auth-cover__field"><span>登录码</span>
-            <input inputMode="numeric" value={code} onChange={event => setCode(event.target.value)} placeholder="只有第一次在这台设备登录才要" /></label>
-          <p className="auth-cover__hint">提示要登录码时：在已经登录的那台设备上打开「我的 → 账号 → 生成登录码」，拿到 6 位数字填这里。</p>
+          <label className="auth-cover__field"><span>登录码（只有第一次在这台设备登录才要）</span>
+            <input inputMode="numeric" value={code} onChange={event => setCode(event.target.value)} placeholder="6 位数字，没要就留空" /></label>
+          <p className="auth-cover__hint">要登录码时：在已经登录的那台设备（比如电视）上打开「我的 → 我的账号 → 换个设备登录 → 生成登录码」，拿到 6 位数字填上面的框，5 分钟内有效、只能用一次。</p>
           {error && <p className="auth-cover__error">{error}</p>}
           <div className="auth-cover__row">
             <button className="btn btn--ghost" onClick={() => { setMode(''); setError('') }}>返回</button>
@@ -184,8 +194,12 @@ export function AuthCover() {
           </div>
         </>
         : <div className="auth-cover__row">
-          <button className="btn" onClick={() => auth.refresh()}>重试</button>
-          {auth.blocked !== 'offline' && <button className="btn btn--ghost" onClick={() => { setMode('login'); setError('') }}>用账号登录</button>}
+          {auth.blocked === 'kicked' || auth.blocked === 'device'
+            ? <button className="btn" onClick={() => { setMode('login'); setError('') }}>重新登录</button>
+            : <button className="btn" onClick={() => auth.refresh()}>重试</button>}
+          {auth.blocked !== 'offline' && (auth.blocked === 'kicked' || auth.blocked === 'device'
+            ? (canUpgrade ? <button className="btn btn--ghost" onClick={() => { location.hash = '#/me' }}>升级会员</button> : null)
+            : <button className="btn btn--ghost" onClick={() => { setMode('login'); setError('') }}>用账号登录</button>)}
         </div>}
     </div>
   </div>

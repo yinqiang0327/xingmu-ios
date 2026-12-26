@@ -1,9 +1,9 @@
 {
   "platform": "mobile",
-  "entry": "assets/index-MGMVWh1W.js",
-  "staticBytes": 150728,
+  "entry": "assets/index-0Z24A-2-.js",
+  "staticBytes": 150841,
   "staticChunks": 2,
-  "dynamicChunks": 69,
+  "dynamicChunks": 71,
   "wasmBytes": [
     1027523
   ]

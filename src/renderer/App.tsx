@@ -12,6 +12,7 @@ import { AuthGate, AuthProvider, useAuth } from './AuthGate'
 import { back, go, handleBack, onRouteLeave, searchPath, searchTerm, submitSearch, useBackHandler, useRoute } from './router'
 import { pageMemory, pageMemoryKey } from './page-memory'
 import { ChannelPage, DetailPage, HomePage, LibraryPage, PersonPage, MobileWatchPage, RecoveryPage, SearchPage, SettingsPage } from './pages'
+import { MeOrdersPage } from './MeOrdersPage'
 import { useBoards } from './boards'
 import { boardType } from '../shared/boards'
 import { applyAccent } from './theme'
@@ -188,7 +189,7 @@ function isRankTab(path: string) {
 }
 
 function isPersonalTab(path: string) {
-  return ['/me', '/me/account', '/me/favorites', '/me/history', '/settings'].includes(path)
+  return ['/me', '/me/account', '/me/orders', '/me/favorites', '/me/history', '/settings'].includes(path)
 }
 
 function Topbar({ path, query, routeKey, scrolled, hidden, formFactor, onSearchOpenChange }: { path: string; query: string; routeKey: string; scrolled: boolean; hidden: boolean; formFactor: FormFactor; onSearchOpenChange(open: boolean): void }) {
@@ -546,6 +547,7 @@ function AppContent() {
   else if (route.path === '/rank') page = formFactor === 'desktop' ? <HomePage /> : <RankPage />
   else if (route.path === '/me') page = <MePage />
   else if (route.path === '/me/account') page = <AccountPage />
+  else if (route.path === '/me/orders') page = <MeOrdersPage />
   else if (['/me/favorites', '/me/history'].includes(route.path)) page = <LibraryPage historyTab={route.path === '/me/history'} />
   else if (route.path === '/settings') page = <SettingsPage tablet={formFactor === 'tablet'} />
   else if (route.path === '/live') page = formFactor === 'desktop' ? <LivePage /> : <HomePage />

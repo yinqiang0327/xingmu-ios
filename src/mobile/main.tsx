@@ -34,9 +34,11 @@ async function boot() {
     window.ResizeObserver = (await import('resize-observer-polyfill')).default
   }
   // Keep initialization failures inside this promise, including failed module evaluation.
-  const [{ StrictMode, createElement }, { createRoot }, { App }, { installMobileBridge }] = await Promise.all([
-    import('react'), import('react-dom/client'), import('../renderer/App'), import('./bridge'),
+  const [{ StrictMode, createElement }, { createRoot }, { App }, { installMobileBridge }, { applyCachedAccent }] = await Promise.all([
+    import('react'), import('react-dom/client'), import('../renderer/App'), import('./bridge'), import('../renderer/theme'),
   ])
+  // 启动页第一帧就要是上次的主题色（星标、行书字标、整屏底色都吃这套变量），别先闪一帧默认金。
+  applyCachedAccent()
   const bridge = await installMobileBridge()
   // A high display density can put a full-size Android phone in a 320px
   // viewport. Use the screen's short side so the keyboard can't change scale.

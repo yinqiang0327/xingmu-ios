@@ -488,8 +488,8 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 
 /* ════════════════════════════════════════════════════════════════════
    启动页：对齐 TV 端 SplashActivity
-   深墨底 + 品牌金星（与 TV ic_xingmu_star 同一颗矢量星）+ 行书「星幕TV」+ 一层淡金光晕
-   星标 0.92→1 淡入，字标上浮，约 1.2 秒后淡出进首页
+   深墨底 + 品牌金星（与 TV ic_xingmu_star 同一颗矢量星）+ 行书「星幕」+ 英文副标题 + 一层淡金光晕
+   星标 0.92→1 淡入，字标同帧跟上（不延迟），副标题稍后浮出，约 1.2 秒后淡出进首页
    ════════════════════════════════════════════════════════════════════ */
 .splash {
   position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 400;
@@ -518,20 +518,32 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
   margin-top: 14px;
   font-family: var(--font-brush); font-size: 40px; line-height: 1.1;
   letter-spacing: 0.06em; color: var(--c-accent);
-  animation: splash-word 520ms 120ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: splash-word 520ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+/* 英文副标题：跟 TV SplashActivity 的 "P R E M I U M   C I N E M A" 同一句、同一套字距 */
+.splash__sub {
+  margin-top: 10px;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: 11px; line-height: 1.2; font-weight: 500;
+  letter-spacing: 0.12em; white-space: nowrap;
+  color: rgb(var(--paper-rgb) / 0.52);
+  animation: splash-sub 480ms 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 @media (min-width: 600px) {
   .splash__star { width: 150px; height: 150px; max-width: 150px; max-height: 150px; }
   .splash__word { margin-top: 16px; font-size: 54px; }
+  .splash__sub { font-size: 12px; margin-top: 12px; }
 }
 @media (min-width: 900px) {
   .splash__star { width: 190px; height: 190px; max-width: 190px; max-height: 190px; }
   .splash__word { margin-top: 18px; font-size: 66px; }
+  .splash__sub { font-size: 13px; margin-top: 14px; }
 }
 @keyframes splash-star { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
 @keyframes splash-word { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes splash-sub { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .splash__star, .splash__word { animation: none; }
+  .splash__star, .splash__word, .splash__sub { animation: none; }
 }
 
 /* 品牌星标是 340×380 的竖长星，别再被塞进正方形盒子里压扁 */
@@ -597,3 +609,95 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
 
 /* 登录卡里的解释性小字 */
 .auth-cover__hint { margin: -6px 0 12px; font-size: 12px; line-height: 1.5; color: var(--c-muted); text-align: left; }
+
+/* ════ 账号输入：前面「星幕」固定只读，只填后面那段 ════ */
+.acc-field {
+  display: flex; align-items: stretch; width: 100%; box-sizing: border-box;
+  border: 1px solid var(--c-line); border-radius: 10px;
+  background: var(--c-sunken); overflow: hidden;
+}
+.acc-field__prefix {
+  display: flex; align-items: center; flex: none; padding: 0 10px;
+  font-family: var(--font-brush); font-size: 17px; line-height: 1;
+  color: var(--c-accent);
+  background: rgb(var(--c-accent-rgb) / 0.12);
+  border-right: 1px solid var(--c-line);
+  user-select: none; -webkit-user-select: none;
+}
+.acc-field__input {
+  flex: 1 1 auto; min-width: 0; height: 40px;
+  padding: 0 12px; border: 0; background: none; outline: none;
+  color: var(--c-text); font: inherit;
+}
+/* 手机端的「我的」登录表单原来自带灰底输入框，这里让容器统一负责底色和描边 */
+.me-field .acc-field { background: rgb(var(--ink-rgb) / 0.6); box-shadow: inset 0 0 0 1px var(--c-line); border: 0; }
+.me-field .acc-field__input { height: 38px; }
+.me-field .acc-field:focus-within { box-shadow: inset 0 0 0 1px rgb(var(--c-accent-rgb) / 0.6); }
+.auth-cover__field .acc-field { background: var(--c-sunken); }
+.auth-cover__field .acc-field__input { height: auto; padding: 11px 13px; }
+.auth-cover__field .acc-field:focus-within { border-color: rgb(var(--c-accent-rgb) / 0.6); }
+
+/* 「我的」登录表单里解释登录码来路的小字 */
+.me-form__hint { margin: -2px 0 2px; font-size: 11.5px; line-height: 1.5; color: var(--c-text-3); }
+
+/* ══ 我的订单（独立页，/me/orders）：手机单列卡 · PC 表格 ══ */
+.orders { display: grid; gap: 12px; align-content: start; }
+.orders .page__head { display: flex; align-items: center; gap: 10px; }
+.orders__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.orders__filters { display: inline-flex; gap: 6px; }
+.orders__chip {
+  font-size: 12px; padding: 5px 12px; border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.12); background: transparent;
+  color: var(--c-text-dim); cursor: pointer;
+}
+.orders__chip.is-on {
+  color: #1a1206; border-color: transparent; font-weight: 700;
+  background: linear-gradient(120deg, var(--c-accent), var(--c-accent-2, var(--c-accent)));
+}
+.orders__count { font-size: 11.5px; color: var(--c-text-dim); }
+.orders__empty {
+  display: grid; gap: 8px; justify-items: center; text-align: center;
+  padding: 30px 16px; border-radius: 14px;
+  background: var(--c-surface); box-shadow: var(--sh-surface);
+}
+.orders__empty-text { margin: 0; font: 600 15px/1.3 var(--font-sans); color: var(--c-text); }
+.orders__empty-btn { width: auto; padding: 8px 18px; }
+
+.orders__item {
+  border-radius: 12px; background: var(--c-surface); box-shadow: var(--sh-surface);
+  overflow: hidden;
+}
+.orders__row {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 10px;
+  width: 100%; padding: 12px 14px; text-align: left;
+  background: transparent; border: 0; cursor: pointer; color: inherit;
+}
+.orders__cell { font-size: 12.5px; color: var(--c-text-dim); }
+.orders__cell--main { display: grid; gap: 3px; justify-items: start; }
+.orders__cell--main b { font: 600 14px/1.25 var(--font-sans); color: var(--c-text); }
+.orders__cell--main em { font-style: normal; font-size: 11.5px; color: var(--c-text-dim); opacity: 0.85; }
+.orders__cell--amount { font: 700 14px/1.2 var(--font-sans); color: var(--c-accent); justify-self: end; }
+.orders__cell--status { font-size: 10.5px; padding: 1px 8px; border-radius: 999px; background: rgb(255 255 255 / 0.1); justify-self: end; }
+.orders__cell--status.is-done { color: #8fe3ac; background: rgb(87 192 122 / 0.16); }
+.orders__cell--status.is-over { color: #e8a2a2; background: rgb(224 106 106 / 0.16); }
+.orders__cell--status.is-pending { color: #e8d0a2; background: rgb(232 180 74 / 0.16); }
+.orders__cell--pay, .orders__cell--time, .orders__cell--action { display: none; }
+.orders__more { display: grid; gap: 4px; padding: 0 14px 12px; }
+.orders__more .acc-line { font-size: 12px; }
+.orders__copy { margin-left: 8px; font-size: 11.5px; }
+
+@media (min-width: 900px) {
+  .orders__head, .orders__row {
+    display: grid;
+    grid-template-columns: 1.8fr 0.7fr 0.7fr 0.8fr 1.1fr 0.6fr;
+    align-items: center; gap: 12px;
+  }
+  .orders__head {
+    padding: 0 14px 2px; font-size: 11px; letter-spacing: 0.06em;
+    color: var(--c-text-dim); text-transform: none;
+  }
+  .orders__cell--main em { display: none; }
+  .orders__cell--pay, .orders__cell--time, .orders__cell--action { display: block; }
+  .orders__cell--action { color: var(--c-accent); text-align: right; }
+  .orders__cell--main b { font-size: 13.5px; }
+}

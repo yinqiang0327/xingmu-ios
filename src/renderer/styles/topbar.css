@@ -383,6 +383,7 @@
     html[data-accent-grad='true'] .me-acccard__nick,
     html[data-accent-grad='true'] .acc-name > b,
     html[data-accent-grad='true'] .about__name,
+    html[data-accent-grad='true'] .brand-brush,
     html[data-accent-grad='true'] .auth-cover__brand > span {
       /* 文字用水平版渐变（--c-accent-grad-text），短文本也能一眼看出颜色在走 */
       background-image: var(--c-accent-grad-text, var(--c-accent-grad));
@@ -392,6 +393,15 @@
       -webkit-text-fill-color: transparent;
       color: transparent;
     }
+  }
+
+  /* 账号名里的品牌前缀：行书。渐变主题下它自己在上面那条规则里单独铺一份渐变，
+     纯色主题下就继承外层的主题色。 */
+  .brand-brush {
+    font-family: var(--font-brush);
+    font-size: 1.18em;
+    letter-spacing: 0.04em;
+    line-height: 1;
   }
 
   /* 纯色主题下这些品牌/会员名也吃主题色（原来是纯白或纯金），跟主题一起变 */

@@ -101,6 +101,9 @@ function bgTint(accent: string, gradient?: string): string {
   ].join(', ')
 }
 
+/** 上次用过的主题色（原值：纯色 hex 或三色渐变），只给启动首帧用 */
+const ACCENT_CACHE_KEY = 'xingmu.accent'
+
 export function applyAccent(color?: string) {
   const hit = findAccent(color ?? '') ?? { accent: ACCENTS[0], gradient: '' }
   const { accent, gradient } = hit
@@ -134,4 +137,20 @@ export function applyAccent(color?: string) {
   root.dataset.accent = accent.key
   if (gradient) root.dataset.accentGrad = 'true'
   else delete root.dataset.accentGrad
+  // 记一份到本地：启动页在第一帧就要用对颜色。账号设置是异步拉回来的，
+  // 等它到位再上色的话，第二次启动会先闪一帧默认金，用户看到的就是「启动页字标没跟主题」。
+  // 只在有确定值时写、不清缓存：账号设置还没拉回来时传的是 undefined，不能把上次的颜色擦掉。
+  if (color) {
+    try { window.localStorage.setItem(ACCENT_CACHE_KEY, color) } catch (e) { /* 隐私模式写不进去，不影响显示 */ }
+  }
+}
+
+/**
+ * 渲染第一帧之前按上次用过的主题上色（main.tsx / mobile/main.tsx 在 render 前同步调用）。
+ * 账号设置到位后 App 里的 applyAccent 会再用权威值覆盖一次。
+ */
+export function applyCachedAccent() {
+  let cached = ''
+  try { cached = window.localStorage.getItem(ACCENT_CACHE_KEY) || '' } catch (e) { /* 隐私模式 */ }
+  applyAccent(cached || undefined)
 }

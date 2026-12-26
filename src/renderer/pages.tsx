@@ -10,6 +10,7 @@ import { extra } from '../copy.extra'
 import { boardTypes, type Board } from '../shared/boards'
 import { ACCENTS, GRADIENTS, accentValue, applyAccent, DEFAULT_ACCENT } from './theme'
 import { apiBase } from './account'
+import { cachedHero, heroUrl } from './hero'
 import { useSupport } from './support'
 import { useFullscreenLayout } from './fullscreen-layout'
 import type { IconName } from './icons/names'
@@ -30,6 +31,24 @@ const WatchPlayer = memo(lazy(() => import('./Player')))
 const DWELL_MS = 1200
 
 export const mediaTypes: MediaType[] = ['tv', 'movie', 'variety', 'anime', 'doc']
+
+/**
+ * 首页主推的大图。
+ * 数据里带的横版剧照是豆瓣给的，最大只有 600×337，PC 满屏 banner（1440 以上）铺上去一定糊；
+ * 自家服务端有 TMDB 官方横向剧照，裁好 1920×1080 放着，按「片名 + 年份」要一张就换掉。
+ * 服务端没这张（没配 key / 查不到）就继续用豆瓣那张，不会让 banner 空着。
+ */
+function HeroImage({ item }: { item: MediaItem }) {
+  const fallback = item.backdrop ?? item.poster
+  const [src, setSrc] = useState(() => cachedHero(item.title, item.year) || fallback)
+  useEffect(() => {
+    if (cachedHero(item.title, item.year)) return
+    let alive = true
+    void heroUrl(item.title, item.year).then(url => { if (alive && url) setSrc(url) })
+    return () => { alive = false }
+  }, [item.title, item.year])
+  return <MediaImage src={src} className="hero__img" eager ambient={!item.backdrop} />
+}
 
 function Hero({ items, phone = false, sideBoard }: { items: MediaItem[]; phone?: boolean; sideBoard?: RankBoard }) {
   const [selectedId, setSelectedId] = useState<string>()
@@ -75,7 +94,7 @@ function Hero({ items, phone = false, sideBoard }: { items: MediaItem[]; phone?:
         if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(end.clientY - start.y)) step(dx < 0 ? 1 : -1)
       }}>
       <a className="m-hero__card" href={`#/detail/${item.id}`} aria-label={item.title}>
-        {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><MediaImage src={entry.backdrop ?? entry.poster} className="hero__img" eager ambient={!entry.backdrop} /></div>)}
+        {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><HeroImage item={entry} /></div>)}
         <div className="m-hero__shade" />
         <div className="m-hero__caption" key={item.id}>
           <div className="m-hero__title">{item.title}</div>
@@ -117,7 +136,7 @@ function Hero({ items, phone = false, sideBoard }: { items: MediaItem[]; phone?:
     </div>
   }
   return <section className="hero" data-paused={dataAttr(paused)}>
-    {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><MediaImage src={entry.backdrop ?? entry.poster} className="hero__img" eager ambient={!entry.backdrop} /></div>)}
+    {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><HeroImage item={entry} /></div>)}
     <div className="hero__shade" />
     <div className="hero__body" key={item.id}>
       {item.kicker && <div className="hero__kicker">{item.kicker}</div>}<h1 className="hero__title" title={item.title}>{item.title}</h1><MetaRow item={item} className="hero__meta" />

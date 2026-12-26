@@ -3,11 +3,13 @@ import { go } from './router'
 import { useUser } from './state'
 import { Icon } from './components'
 import { MemberPanel } from './MemberPanel'
-import { daysLeftText, expireText, useAccount } from './account'
+import { AccountError, daysLeftText, expireText, useAccount } from './account'
 import { useDeviceLayout } from './device'
 import { useSupport } from './support'
 import { measureOnce } from './pages'
 import logo from './brand/star-mark.png?url'
+import { AccountName } from './brand/AccountName'
+import { AccountField } from './brand/AccountField'
 
 // 「我的」= 我们自己的账号卡 + 2×2 功能卡（源码没有账号体系，这块整块替换）
 type MeForm = { view: 'login' | 'member' | 'redeem' } | null
@@ -26,6 +28,8 @@ export function MePage() {
   const { state } = useUser()
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
+  const [loginCode, setLoginCode] = useState('')
+  const [needCode, setNeedCode] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [form, setForm] = useState<MeForm>(null)
@@ -33,9 +37,14 @@ export function MePage() {
   const submitLogin = async () => {
     if (!user.trim() || !pass) { setError('账号和密码都要填'); return }
     setBusy('login'); setError('')
-    try { await account.login(user.trim(), pass); setForm(null); setPass('') }
-    catch (cause) { setError(cause instanceof Error ? cause.message : '登录失败') }
-    finally { setBusy('') }
+    try {
+      await account.login(user.trim(), pass, loginCode.trim())
+      setForm(null); setPass(''); setLoginCode(''); setNeedCode(false)
+    } catch (cause) {
+      // 服务端说「这台设备第一次登录，要登录码」时把输入框亮出来，别让人对着提示找不到地方填
+      if (cause instanceof AccountError && cause.need === 'loginCode') setNeedCode(true)
+      setError(cause instanceof Error ? cause.message : '登录失败')
+    } finally { setBusy('') }
   }
 
   const current = account.account
@@ -70,7 +79,7 @@ export function MePage() {
           : <img className="me-avatar__mark" src={logo} alt="" />}</div>
         <div className="me-acccard__name">
           <b>
-            <span className="me-acccard__nick">{current ? (current.nickname || current.user) : '未登录'}</span>
+            <span className="me-acccard__nick">{current ? <AccountName value={current.nickname || current.user} /> : '未登录'}</span>
             {current && current.status === 'active' && !current.expired && <span className="me-svip">{current.permanent ? '永久 SVIP' : 'SVIP'}</span>}
             {current?.status === 'disabled' && <span className="me-svip me-svip--off">已停用</span>}
           </b>
@@ -90,6 +99,7 @@ export function MePage() {
       {/* 我的账号 / 退出单独一行：窄屏（真机 360dp）塞进昵称那一行会把昵称和 SVIP 挤成三行 */}
       {current && <div className="me-acccard__links">
         <button type="button" className="me-link" onClick={() => go('/me/account')}>我的账号 ›</button>
+        <button type="button" className="me-link" onClick={() => go('/me/orders')}>我的订单 ›</button>
         <button type="button" className="me-link" onClick={() => account.logout()}>退出</button>
       </div>}
       {!current && <div className="me-acccard__actions">
@@ -105,11 +115,13 @@ export function MePage() {
 
     {form && <section className="me-form">
       {form.view === 'login' ? <>
-        <label className="me-field"><span>账号</span><input value={user} autoComplete="username" onChange={event => setUser(event.target.value)} /></label>
+        <label className="me-field"><span>账号</span><AccountField value={user} onChange={setUser} /></label>
         <label className="me-field"><span>密码</span><input type="password" value={pass} autoComplete="current-password" onChange={event => setPass(event.target.value)} /></label>
+        {needCode && <label className="me-field"><span>登录码</span><input inputMode="numeric" value={loginCode} onChange={event => setLoginCode(event.target.value)} placeholder="6 位数字" autoFocus /></label>}
+        {needCode && <p className="me-form__hint">在已经登录的那台设备上打开「我的 → 我的账号 → 换个设备登录 → 生成登录码」，5 分钟内有效、只能用一次。</p>}
         <div className="me-form__actions">
           <button type="button" className="me-btn" disabled={busy === 'login'} onClick={() => void submitLogin()}>{busy === 'login' ? '登录中…' : '登录'}</button>
-          <button type="button" className="me-btn me-btn--ghost" onClick={() => { setForm(null); setError('') }}>取消</button>
+          <button type="button" className="me-btn me-btn--ghost" onClick={() => { setForm(null); setError(''); setNeedCode(false) }}>取消</button>
         </div>
       </> : <>
         {form.view === 'member' && <MemberPanel onDone={() => {

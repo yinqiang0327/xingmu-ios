@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { back, go } from './router'
 import { Icon } from './components'
 import { changePassword, daysLeftText, expireText, listOrders, requestLoginCode, useAccount, type Order } from './account'
-import { useUser } from './state'
+import { useConfirm, useUser } from './state'
 import { useDeviceLayout } from './device'
+import { AccountName } from './brand/AccountName'
 
 function fmtTime(at?: number): string {
   if (!at) return '—'
@@ -24,10 +25,10 @@ export function AccountPage() {
   const account = useAccount()
   const current = account.account
   const { state } = useUser()
+  const confirm = useConfirm()
   const formFactor = useDeviceLayout(window.panda?.app.platform ?? 'win32')
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [ordersError, setOrdersError] = useState('')
-  const [allOrders, setAllOrders] = useState(false)
   const [next, setNext] = useState('')
   const [again, setAgain] = useState('')
   const [passBusy, setPassBusy] = useState(false)
@@ -50,6 +51,7 @@ export function AccountPage() {
     setPassMsg(''); setPassErr('')
     if (next.length < 6 || next.length > 20) { setPassErr('密码要 6-20 位'); return }
     if (next !== again) { setPassErr('两次输入不一致'); return }
+    if (!await confirm({ title: '确认修改密码？', desc: '改完之后，其他设备上的旧密码就登不上了，要用新密码或「生成登录码」给的 6 位数字登录。', confirm: '确认修改' })) return
     setPassBusy(true)
     try {
       await changePassword(next)
@@ -82,7 +84,7 @@ export function AccountPage() {
   const platform = window.panda?.app.platform ?? ''
   const deviceTail = (current.deviceId || '').slice(-6) || '——'
   const list = orders ?? []
-  const shown = allOrders ? list : list.slice(0, 3)
+  const shown = list.slice(0, 1)
 
   return <main className="page account">
     {formFactor !== 'tablet' && <header className="page__head">
@@ -96,13 +98,13 @@ export function AccountPage() {
         <span className="acc-card__sub">身份 · 到期 · 续费</span>
       </div>
       <div className="acc-name">
-        <b>{current.nickname || current.user}</b>
+        <b><AccountName value={current.nickname || current.user} /></b>
         {current.status === 'active' && !current.expired && <span className="me-svip">{current.permanent ? '永久 SVIP' : 'SVIP'}</span>}
         {current.status === 'disabled' && <span className="me-svip me-svip--off">已停用</span>}
       </div>
       <p className="acc-big">{current.permanent ? '永久有效' : (current.expired ? '会员已到期' : daysLeftText(current))}</p>
       <p className="acc-line">{current.card?.name || '免费卡'} · {expireText(current)}</p>
-      <p className="acc-line">登录账号 <b className="acc-mono">{current.user}</b> · 收藏 {state.favorites.length} · 历史 {state.history.length}</p>
+      <p className="acc-line">登录账号 <b className="acc-mono"><AccountName value={current.user} /></b> · 收藏 {state.favorites.length} · 历史 {state.history.length}</p>
       {!(current.permanent) && <button type="button" className="me-upgrade acc-upgrade" onClick={() => go('/me')}>
         升级 / 续费
         <svg className="me-upgrade__arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
@@ -152,12 +154,12 @@ export function AccountPage() {
           <p className="acc-line">{fmtTime(order.createdAt)} · {order.id}</p>
         </div>
         <div className="acc-order__right">
-          <b>¥{order.price}</b>
+          {order.price > 0 ? <b>¥{order.price}</b> : <b>{order.pay === 'card' ? '卡密' : '—'}</b>}
           <span className={order.status === 'done' ? 'acc-tag acc-tag--ok' : 'acc-tag'}>{order.status === 'done' ? '已开通' : '待开通'}</span>
         </div>
       </div>)}
-      {list.length > 3 && <button type="button" className="me-link acc-more" onClick={() => setAllOrders(value => !value)}>
-        {allOrders ? '收起' : `查看全部 ${list.length} 笔`} <Icon name="chevron-down" size="sm" />
+      {list.length > 0 && <button type="button" className="me-link acc-more" onClick={() => go('/me/orders')}>
+        查看全部 {list.length} 笔 <Icon name="chevron-right" size="sm" />
       </button>}
     </section>
   </main>
