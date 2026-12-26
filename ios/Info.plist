@@ -14,11 +14,11 @@
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIStatusBarStyle</key><string>UIStatusBarStyleLightContent</string>
   <key>UIViewControllerBasedStatusBarAppearance</key><true/>
+  <!-- 系统启动屏只留深墨底：启动动画（星标 + 行书「星幕」+ 英文副标题）统一由 web 启动页出一次。
+       原来这里还挂着一张 LaunchMark（星标 + 字）的静态图，用户看到的就是「先闪一个标、再出现带字的标」两层启动。 -->
   <key>UILaunchScreen</key>
   <dict>
     <key>UIColorName</key><string>LaunchBackground</string>
-    <key>UIImageName</key><string>LaunchMark</string>
-    <key>UIImageRespectsSafeAreaInsets</key><true/>
   </dict>
   <key>UIRequiresFullScreen</key><true/>
   <key>UIBackgroundModes</key>
