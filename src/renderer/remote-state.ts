@@ -39,7 +39,33 @@ export async function pullState(): Promise<RemoteState | null> {
   }
 }
 
+/** 收藏按并集、历史按「同剧同集取更新的一条」，并把条数裁到上限 */
+export function mergeStates(local: Pick<UserState, 'favorites' | 'history'>, remote: RemoteState): Pick<UserState, 'favorites' | 'history'> {
+  const favs: string[] = []
+  const seen = new Set<string>()
+  ;[...local.favorites, ...remote.favorites].forEach(id => {
+    if (!id || seen.has(id)) return
+    seen.add(id)
+    favs.push(id)
+  })
+  const hist = new Map<string, HistoryEntry>()
+  const keyOf = (entry: HistoryEntry) => String(entry.id) + '|' + String(entry.episode)
+  ;[...local.history, ...remote.history].forEach(entry => {
+    if (!entry || entry.id == null) return
+    const key = keyOf(entry)
+    const hit = hist.get(key)
+    const at = Number(entry.at) || 0
+    if (!hit || at > (Number(hit.at) || 0)) hist.set(key, entry)
+  })
+  const history = Array.from(hist.values()).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))
+  return { favorites: favs.slice(0, 200), history: history.slice(0, 200) }
+}
+
 async function put(state: UserState): Promise<'ok' | 'conflict' | 'fail'> {
+  return putOnce(state)
+}
+
+async function putOnce(state: Pick<UserState, 'favorites' | 'history'>): Promise<'ok' | 'conflict' | 'fail'> {
   const token = savedToken()
   if (!token) return 'fail'
   try {
@@ -64,7 +90,13 @@ async function put(state: UserState): Promise<'ok' | 'conflict' | 'fail'> {
     if (response.status === 409) {
       const body = await response.json() as { revision?: number }
       revision = Number(body?.revision) || revision
-      return 'conflict'
+      // 冲突不能只「放弃」：以前这里直接 return，结果要么本地这条永远推不上去，
+      // 要么下一次推送拿旧整份覆盖掉别的设备的收藏/历史（实测就是"云存没生效"）。
+      // 正确做法：拉服务端 → 并集合并 → 用新 revision 立刻重推一次。
+      const remote = await pullState()
+      if (!remote) return 'conflict'
+      const merged = mergeStates(state, remote)
+      return await putOnce(merged)
     }
     const body = await response.json() as { code?: number; revision?: number }
     if (!body || body.code !== 0) return 'fail'
@@ -96,4 +128,26 @@ export function schedulePush(state: UserState) {
 export function resetRemoteState() {
   revision = 0
   lastPushed = ''
+}
+
+/** 登录/开机后把服务端那张存单并回本地：收藏取并集、历史取更新的一条，只补缺不删本地。 */
+export async function syncFromCloud(): Promise<void> {
+  const panda = (window as unknown as { panda?: { user?: { get?: () => Promise<UserState>; dispatch?: (a: unknown) => Promise<unknown> } } }).panda
+  if (!panda || !panda.user || !panda.user.get || !panda.user.dispatch) return
+  const remote = await pullState()
+  if (!remote || !remote.updatedAt) return
+  const local = await panda.user.get()
+  const merged = mergeStates(local, remote)
+  const favs = new Set(local.favorites)
+  for (const id of merged.favorites) {
+    if (!favs.has(id)) await panda.user.dispatch({ type: 'favorite', id }).catch(() => {})
+  }
+  const localHist = new Set(local.history.map(entry => String(entry.id) + '|' + String(entry.episode)))
+  for (const entry of merged.history) {
+    if (!localHist.has(String(entry.id) + '|' + String(entry.episode))) {
+      await panda.user.dispatch({ type: 'history:restore', entry }).catch(() => {})
+    }
+  }
+  // 合并结果回推一次，让别的设备也能拿到这台新加的那几条
+  await put(merged as UserState).catch(() => 'fail')
 }

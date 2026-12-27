@@ -103,6 +103,26 @@ function bgTint(accent: string, gradient?: string): string {
 
 /** 上次用过的主题色（原值：纯色 hex 或三色渐变），只给启动首帧用 */
 const ACCENT_CACHE_KEY = 'xingmu.accent'
+/**
+ * 跨端口兜底 Cookie：iOS 本地代理每次启动都换一个随机 127.0.0.1 端口（LocalProxyServer
+ * 绑 .any），localStorage 按「源（含端口）」隔离，换端口后主题缓存读不到，启动页首帧只能
+ * 回到默认金。Cookie 不按端口隔离（RFC 6265），同主机不同端口共享，用它把上次主题色带到
+ * 新端口的首帧；安卓壳已固定端口（47821-47824），走 localStorage 即可，Cookie 只作兜底。
+ */
+const ACCENT_COOKIE = 'xingmu_accent'
+
+function readAccentCookie(): string {
+  try {
+    const hit = document.cookie.split('; ').find(row => row.startsWith(`${ACCENT_COOKIE}=`))
+    return hit ? decodeURIComponent(hit.slice(ACCENT_COOKIE.length + 1)) : ''
+  } catch { return '' }
+}
+
+function writeAccentCookie(value: string) {
+  try {
+    document.cookie = `${ACCENT_COOKIE}=${encodeURIComponent(value)}; path=/; SameSite=Lax`
+  } catch { /* 隐私模式等：忽略，不影响当次显示 */ }
+}
 
 export function applyAccent(color?: string) {
   const hit = findAccent(color ?? '') ?? { accent: ACCENTS[0], gradient: '' }
@@ -142,15 +162,25 @@ export function applyAccent(color?: string) {
   // 只在有确定值时写、不清缓存：账号设置还没拉回来时传的是 undefined，不能把上次的颜色擦掉。
   if (color) {
     try { window.localStorage.setItem(ACCENT_CACHE_KEY, color) } catch (e) { /* 隐私模式写不进去，不影响显示 */ }
+    // 同步写一份跨端口 Cookie，供 iOS 随机端口的下一次启动在首帧前读到。
+    writeAccentCookie(color)
   }
 }
 
 /**
  * 渲染第一帧之前按上次用过的主题上色（main.tsx / mobile/main.tsx 在 render 前同步调用）。
  * 账号设置到位后 App 里的 applyAccent 会再用权威值覆盖一次。
+ * 读取顺序：同源 localStorage（安卓/PC/已固定端口的 iOS）→ 跨端口 Cookie（iOS 随机端口兜底）。
  */
 export function applyCachedAccent() {
   let cached = ''
   try { cached = window.localStorage.getItem(ACCENT_CACHE_KEY) || '' } catch (e) { /* 隐私模式 */ }
+  if (!cached) {
+    cached = readAccentCookie()
+    if (cached) {
+      // 命中 Cookie 后回写当前源 localStorage，后续同源读取走快路径。
+      try { window.localStorage.setItem(ACCENT_CACHE_KEY, cached) } catch (e) { /* 忽略 */ }
+    }
+  }
   applyAccent(cached || undefined)
 }

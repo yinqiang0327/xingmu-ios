@@ -53,7 +53,7 @@
   .page__head--person { gap: var(--sp-5); align-items: center; justify-content: flex-start; }
   .page__head--person > .cast__avatar { flex: none; margin-bottom: 0; }
 
-  .nav__item { padding-inline: var(--sp-3); }
+  /* .nav__item 的 padding-inline 由 topbar.css 统一维护（PC 导航放大档 16px），这里不再覆盖 */
   .search__head { padding-inline: var(--sp-2); }
   .search__chips { padding: var(--sp-1) var(--sp-2); }
   .hotlist__item, .suggest__item { padding-inline: var(--sp-2); }
@@ -207,9 +207,35 @@
   font-size: 14px;
 }
 .auth-cover__error { margin: 4px 0 10px; color: #ff7a7a; font-size: 12px; text-align: left; }
-.auth-cover__row { display: flex; gap: 10px; margin-top: 6px; }
-.auth-cover__row .btn { flex: 1; }
+/* 遮挡内按钮：同一行并排、等宽；只有窄到内容真的放不下才允许换行（换行后各自整行等宽）。
+   min-height 44px 保证触屏点击区；white-space:nowrap 保证字号不被压小、文字不换行。 */
+.auth-cover__row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.auth-cover__row .btn {
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: 44px;
+  padding-inline: 14px;
+  white-space: nowrap;
+}
 .auth-cover__row .btn--ghost { border: 1px solid var(--c-line); background: transparent; color: var(--c-text); }
+/* 遮挡页底部的退出入口：安静的文字按钮，点击区同样 ≥44px。 */
+.auth-cover__exit {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--c-text-3);
+  font-size: 13px;
+  line-height: 1.4;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.auth-cover__exit:hover { color: var(--c-accent); background: var(--c-accent-soft); }
 .auth-cover__foot { margin: 16px 0 0; color: var(--c-muted); font-size: 12px; }
 
 /* 停用账号：只有客服码，没有主/次按钮 */
@@ -292,8 +318,9 @@
 @media (max-width: 480px) {
   .auth-cover { padding: 14px; }
   .auth-cover__card { padding: 22px 18px 18px; max-height: calc(100dvh - 28px); }
-  .auth-cover__row { flex-direction: column; }
-  .auth-cover__row .btn { width: 100%; }
+  /* 窄屏也保持按钮同一行等宽并排；内容真的放不下时由 flex-wrap 自动换行，不做纵向挤压。 */
+  .auth-cover__row { flex-wrap: wrap; }
+  .auth-cover__row .btn { width: auto; }
   .auth-cover__qr { width: 150px; height: 150px; }
   .gate-notice { flex-direction: column; align-items: stretch; }
   .gate-notice__btn { width: 100%; }
@@ -302,26 +329,48 @@
 
 /* 设置 → 主题色色板（和 TV colorDots 同一套色：纯色一行 8 个、三色渐变一行 6 个） */
 .setrow--accents { align-items: stretch; flex-direction: column; gap: 9px; }
-.accents { display: grid; gap: 9px; justify-items: stretch; min-width: 0; }
-.accents__row {
-  display: flex; gap: 9px; align-items: center;
+/* 两行色板整体横向滚动（超宽时），行本身不滚，保证两行左右起点与列中心线始终对齐 */
+.accents {
+  display: grid; gap: 9px; justify-items: start; min-width: 0;
   overflow-x: auto; padding: 2px 1px; scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
-.accents__row::-webkit-scrollbar { display: none; }
+.accents::-webkit-scrollbar { display: none; }
+/* 两行同一套真网格：固定 26px 列宽、9px 列/行间距、左对齐；
+   grid-auto-columns 让每行的圆点严格占 26px 列，渐变块不会被内容/内边距压小。 */
+.accents__row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 26px;
+  gap: 9px;
+  align-items: center;
+  justify-content: start;
+}
 .accents__dot {
-  flex: 0 0 auto;
-  width: 26px; height: 26px; padding: 0; border-radius: 50%;
-  border: 1px solid rgb(255 255 255 / 0.28); background: var(--dot);
-  cursor: pointer; transition: transform 120ms ease, box-shadow 120ms ease;
+  box-sizing: border-box;
+  width: 26px; height: 26px; padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 50%;
+  background: var(--dot);
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
 }
 .accents__dot:hover { transform: scale(1.08); }
+/* 渐变块与纯色块完全同构：同尺寸 / 同圆角 / 同边框宽度与颜色，
+   渐变只走 background: var(--dot)（值为整条 linear-gradient），不加内边距、不换边框。 */
 .accents__dot[data-grad='true'] {
-  /* 渐变跟 TV 一样是小方块（gradW 26 × gradH 16、圆角 6），不做圆形 */
-  width: 26px; height: 16px; border-radius: 6px; border-color: rgb(255 255 255 / 0.16);
+  width: 26px; height: 26px; padding: 0;
+  border-width: 1px;
+  border-style: solid;
+  border-color: rgb(255 255 255 / 0.28);
+  border-radius: 50%;
+  background: var(--dot);
 }
+/* 选中焦点环两行共用同一条规则，视觉一致（box-shadow 不占布局，不影响网格尺寸）。
+   注意：间隔环颜色必须用纯色 --c-bg-flat（#0b0b0c）；--c-bg 被 theme.ts 写成多层
+   radial-gradient 图像列表，放进 box-shadow 颜色位会令整条阴影在计算值阶段失效为 none。 */
 .accents__dot[data-active='true'] {
-  box-shadow: 0 0 0 2px var(--c-bg, #0d0f12), 0 0 0 4px var(--c-accent);
+  box-shadow: 0 0 0 2px var(--c-bg-flat, #0b0b0c), 0 0 0 4px var(--c-accent);
 }
 /* 设置中心：六张卡（播放 / 播放偏好 / 个性设置 / 网盘账号 / 缓存与数据 / 关于与更新），和 TV 同一套标题 */
 .setcards { display: grid; gap: 12px; }
@@ -614,24 +663,45 @@ html[data-accent-grad='true'] .member__plan[data-chosen='true'] { border-image: 
   letter-spacing: 0.06em; color: var(--c-accent);
   animation: splash-word 520ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
-/* 英文副标题：跟 TV SplashActivity 的 "P R E M I U M   C I N E M A" 同一句、同一套字距 */
+/* 英文副标题：跟 TV SplashActivity 的 "PREMIUM CINEMA" 同一句。
+   第 17 条：改用包内自带的英文行书 Yellowtail（@font-face 'Star Script'），不再用系统 sans 撑字距；
+   行书本身带连笔，字距收到 0.02em 才不会散。 */
 .splash__sub {
   margin-top: 10px;
-  font-family: var(--font-sans, system-ui, sans-serif);
-  font-size: 11px; line-height: 1.2; font-weight: 500;
-  letter-spacing: 0.12em; white-space: nowrap;
+  font-family: 'Star Script', var(--font-brush), cursive;
+  font-size: 16px; line-height: 1.2; font-weight: 400;
+  letter-spacing: 0.02em; white-space: nowrap;
   color: var(--c-accent);
   animation: splash-sub 480ms 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 @media (min-width: 600px) {
   .splash__star { width: 150px; height: 150px; max-width: 150px; max-height: 150px; }
   .splash__word { margin-top: 16px; font-size: 54px; }
-  .splash__sub { font-size: 12px; margin-top: 12px; }
+  .splash__sub { font-size: 20px; margin-top: 12px; }
 }
 @media (min-width: 900px) {
   .splash__star { width: 190px; height: 190px; max-width: 190px; max-height: 190px; }
   .splash__word { margin-top: 18px; font-size: 66px; }
-  .splash__sub { font-size: 13px; margin-top: 14px; }
+  .splash__sub { font-size: 22px; margin-top: 14px; }
+}
+/* 第 18 条：PC（桌面 Electron）启动页在 ≥900px 档基础上整体放大一档，仅 .splash--desktop 生效。
+   星标 190→218（×1.15，内联 SVG 矢量缩放，禁止位图 scale）；字标 66→76（×1.15，行高 1.1→83.6px）；
+   英文 13→15px（+2px，行高 1.2→18px，0.12em 字距随字号缩放）；间距 18→21、14→16（×1.15）。
+   特异性 0,2,0 高于上面的宽度媒体查询单类规则，且不影响手机/平板（不挂该 class）。 */
+.splash--desktop .splash__star {
+  width: 218px; height: 218px; max-width: 218px; max-height: 218px;
+  color: #E8B44A; /* 与 PNG 版一致：任意主题下星标固定品牌金，渐变主题只作用于字标/英文 */
+}
+.splash--desktop .splash__word {
+  margin-top: 21px;
+  font-size: 76px;
+  line-height: 1.1;
+}
+.splash--desktop .splash__sub {
+  margin-top: 16px;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
 }
 @keyframes splash-star { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
 @keyframes splash-word { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

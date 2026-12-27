@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { go } from './router'
-import { useUser } from './state'
+import { useConfirm, useUser } from './state'
 import { Icon } from './components'
 import { MemberPanel } from './MemberPanel'
 import { AccountError, daysLeftText, expireText, useAccount } from './account'
@@ -26,6 +26,12 @@ function netGrade(ms: number | undefined) {
 export function MePage() {
   const account = useAccount()
   const { state } = useUser()
+  const confirm = useConfirm()
+  const askLogout = async () => {
+    // 退出后必须重新输账号登录（服务端会释放这台设备），误点代价高，所以二次确认
+    if (!await confirm({ title: '退出登录？', desc: '退出后需要重新输入账号登录，确定退出？', confirm: '退出登录', cancel: '取消' })) return
+    account.logout()
+  }
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
   const [loginCode, setLoginCode] = useState('')
@@ -100,7 +106,7 @@ export function MePage() {
       {current && <div className="me-acccard__links">
         <button type="button" className="me-link" onClick={() => go('/me/account')}>我的账号 ›</button>
         <button type="button" className="me-link" onClick={() => go('/me/orders')}>我的订单 ›</button>
-        <button type="button" className="me-link" onClick={() => account.logout()}>退出</button>
+        <button type="button" className="me-link" onClick={() => void askLogout()}>退出登录</button>
       </div>}
       {!current && <div className="me-acccard__actions">
         <button type="button" className="me-btn" onClick={() => { setForm({ view: 'login' }); setError('') }}>换账号登录</button>
@@ -117,7 +123,7 @@ export function MePage() {
       {form.view === 'login' ? <>
         <label className="me-field"><span>账号</span><AccountField value={user} onChange={setUser} /></label>
         <label className="me-field"><span>密码</span><input type="password" value={pass} autoComplete="current-password" onChange={event => setPass(event.target.value)} /></label>
-        {needCode && <label className="me-field"><span>登录码</span><input inputMode="numeric" value={loginCode} onChange={event => setLoginCode(event.target.value)} placeholder="6 位数字" autoFocus /></label>}
+        {needCode && <label className="me-field"><span>登录码</span><input inputMode="numeric" value={loginCode} onChange={event => setLoginCode(event.target.value)} placeholder="没要就留空" autoFocus /></label>}
         {needCode && <p className="me-form__hint">在已经登录的那台设备上打开「我的 → 我的账号 → 换个设备登录 → 生成登录码」，5 分钟内有效、只能用一次。</p>}
         <div className="me-form__actions">
           <button type="button" className="me-btn" disabled={busy === 'login'} onClick={() => void submitLogin()}>{busy === 'login' ? '登录中…' : '登录'}</button>
@@ -168,7 +174,7 @@ export function MePage() {
       </button>
       <button type="button" className="me-card" onClick={() => go('/settings')}>
         <span className="me-card__icon"><Icon name="settings" size="sm" /></span>
-        <span className="me-card__title">设置</span>
+        <span className="me-card__title">设置中心</span>
         <span className="me-card__sub">播放与偏好</span>
       </button>
       <button type="button" className="me-card me-net" onClick={() => void testNet()}>

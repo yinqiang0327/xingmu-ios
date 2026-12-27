@@ -448,7 +448,8 @@
     width: var(--tablet-rail-w);
     padding: calc(var(--sat) + 10px) 9px calc(var(--sab) + 12px) calc(var(--sal) + 9px);
     overflow-y: auto;
-    background: linear-gradient(180deg, var(--c-surface), var(--c-bg));
+    /* --c-bg 是多层渐变图像列表，不能作 linear-gradient 颜色停点（否则整条失效）；末端用纯色墨底 --c-bg-flat */
+    background: linear-gradient(180deg, var(--c-surface), var(--c-bg-flat));
     border-right: 1px solid var(--c-line);
   }
 

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { apiBase } from './account'
 import { ensureGate, PLAY_GATE_MAX_AGE_MS } from './gate-guard'
+import { readLiveCache, refreshLiveList, type LiveGroup } from './live-cache'
 import { useNotify } from './state'
 
-interface Channel { name: string; url: string; urls?: string[] }
-interface Group { name: string; channels: Channel[] }
+type Channel = LiveGroup['channels'][number]
+type Group = LiveGroup
 interface Programme { title: string; start: number; end: number }
 
 // 央视 17 路：EPG id 与台号对应（9=纪录、14=少儿），和 TV 完全一致
@@ -42,21 +42,34 @@ export function LivePage() {
 
   useEffect(() => {
     let dead = false
-    void fetch(`${apiBase()}/api/live/list`)
-      .then(async response => {
-        const json = await response.json().catch(() => null) as { groups?: Group[]; code?: string | number } | null
-        // 服务端内容接口兜底：非 ok 一律 403 + {code}，交给全局 gate 遮挡
-        if (!response.ok || (json?.code && json.code !== 0)) {
-          void ensureGate({ force: true })
-          if (!dead) setError('直播源暂时不可用，正在校验账号…')
-          return
-        }
-        const list = (json?.groups ?? []).filter(group => group.channels?.length)
-        if (dead) return
-        setGroups(list)
-        setCurrent(list[0]?.channels[0])
+    const applyList = (raw: Group[]) => {
+      const list = raw.filter(group => group.channels?.length)
+      if (dead) return
+      setGroups(list)
+      // 后台刷新时尽量保留用户当前选中的台，找不到再落到第一个
+      setCurrent(prev => {
+        if (prev && list.some(g => g.channels.some(c => c.name === prev.name))) return prev
+        return list[0]?.channels[0]
       })
-      .catch(() => { if (!dead) setError('直播源加载失败') })
+    }
+    // 1) 同步先出本地缓存（启动空闲预取或上次访问留下的），点开直播不闪 loading
+    const cached = readLiveCache()
+    if (cached?.payload.groups?.length) applyList(cached.payload.groups as Group[])
+    // 2) 后台按 liveVer 版本号校验：一致时服务端只回 unchanged，不一致才给新表
+    void refreshLiveList().then(result => {
+      if (dead) return
+      if (!result.ok) {
+        // 服务端内容接口兜底：403 交给全局 gate 遮挡；有缓存时静默保留旧表
+        if (result.forbidden) {
+          void ensureGate({ force: true })
+          setError('直播源暂时不可用，正在校验账号…')
+        } else if (!cached?.payload.groups?.length) {
+          setError('直播源加载失败')
+        }
+        return
+      }
+      applyList(result.payload.groups as Group[])
+    })
     return () => { dead = true }
   }, [])
 

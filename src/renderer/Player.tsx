@@ -369,6 +369,10 @@ function PlayerMedia({
   const [introOpen, setIntroOpen] = useState(false)
   /** 本集是否已经自动跳过片头：「剧#集」为键，只跳一次，避免 seek 未生效时反复触发造成卡闪 */
   const introSkippedFor = useRef('')
+  /** 打开片头/尾面板前是否正在播放（关闭时按原状态续播，原本暂停则保持暂停）；声明在 state 区，供靠前的 markAtCurrent 复用 */
+  const introResume = useRef(false)
+  /** 手势关闭面板时的同步续播入口（在下方 effect 附近赋值），供定义更靠前的 markAtCurrent 调用 */
+  const closeIntroPanelRef = useRef<() => void>(() => {})
   const legacyPicker = typeof WeakRef === 'undefined'
   const pickerButton = useRef<HTMLButtonElement>(null)
   const [danmuOpen, setDanmuOpen] = useState(false)
@@ -516,7 +520,7 @@ function PlayerMedia({
     const position = video.current?.currentTime ?? time.position
     const result = kind === 'intro' ? introMarks.markIntro(position) : introMarks.markOutro(position)
     showOsd(result.ok ? 'forward' : 'alert', result.message)
-    if (result.ok) setIntroOpen(false)
+    if (result.ok) closeIntroPanelRef.current()
   }
   const introValue = introMarks.manual?.intro !== undefined ? clock(introMarks.manual.intro)
     : introMarks.inherited?.intro !== undefined ? '沿用 ' + clock(introMarks.inherited.intro) : '未标记'
@@ -882,9 +886,23 @@ function PlayerMedia({
   })
   useBackHandler(danmuOpen, () => setDanmuOpen(false))
   useBackHandler(panelOpen, () => setPanelOpen(false))
-  useBackHandler(introOpen, () => setIntroOpen(false))
+  // 手势关闭（点遮罩 / X / 清除 / 标记成功 / 返回键）时，在用户手势调用栈内同步 play()，
+  // 避免部分 iOS WKWebView 版本把 useEffect 里的 play() 判定为脱离手势链而静默 reject。
+  // 原生壳已配置 mediaTypesRequiringUserActionForPlayback=[]（iOS）/ setMediaPlaybackRequiresUserGesture(false)（安卓），
+  // 这里再做一层兜底；暂停/续播的状态机仍以下面的 effect 为准，本函数只负责手势内提前续播。
+  const resumeIntroOnGesture = () => {
+    const v = video.current
+    if (!v || !introResume.current) return
+    introResume.current = false
+    void v.play().catch(() => {})
+  }
+  const closeIntroPanel = () => {
+    resumeIntroOnGesture()
+    setIntroOpen(false)
+  }
+  closeIntroPanelRef.current = closeIntroPanel
+  useBackHandler(introOpen, closeIntroPanel)
   // 打开「片头 / 片尾」面板就暂停：否则面板盖住画面、视频还在跑，点下去的时间点会比想标的晚
-  const introResume = useRef(false)
   useEffect(() => {
     const v = video.current
     if (!v) return
@@ -1687,13 +1705,13 @@ function PlayerMedia({
     else if (ep !== episode || key !== episodeKey) go(episodePath(item.id, ep, key), { replace: true })
   }
   const introPanel = <>
-    <div className={mobile ? 'player__intro-scrim' : 'player__panel-scrim'} onClick={() => setIntroOpen(false)} />
+    <div className={mobile ? 'player__intro-scrim' : 'player__panel-scrim'} onClick={closeIntroPanel} />
     <div className={mobile ? 'player__intro-sheet' : 'player__panel player__panel--intro'} data-open="" data-drawer={dataAttr(mobile && fullscreenView)} role="dialog" aria-label="片头 / 片尾"
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setIntroOpen(false) } }}>
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeIntroPanel() } }}>
       <div className="player__intro-head">
         <h2 className="player__intro-title">片头 / 片尾</h2>
         <span className="player__intro-now">{clock(time.position)}</span>
-        <button type="button" className="icon-btn player__intro-close" aria-label={t.action.close} onClick={() => setIntroOpen(false)}><Icon name="close" /></button>
+        <button type="button" className="icon-btn player__intro-close" aria-label={t.action.close} onClick={closeIntroPanel}><Icon name="close" /></button>
       </div>
       <div className="player__intro-list">
         <button type="button" className="player__intro-row" data-set={dataAttr(introMarks.manual?.intro !== undefined || introMarks.inherited?.intro !== undefined)} onClick={() => markAtCurrent('intro')}>
@@ -1709,7 +1727,7 @@ function PlayerMedia({
         {introMarks.marks.inherited
           ? <span className="player__intro-inherit">沿用同剧其他线路</span>
           : <span className="player__intro-hint">标记后本剧所有集生效</span>}
-        {introMarks.manual && <button type="button" className="player__intro-clear" onClick={() => { introMarks.clear(); setIntroOpen(false); showOsd('rewind', '手动标记已清除') }}>清除标记</button>}
+        {introMarks.manual && <button type="button" className="player__intro-clear" onClick={() => { introMarks.clear(); closeIntroPanel(); showOsd('rewind', '手动标记已清除') }}>清除标记</button>}
       </div>
     </div>
   </>
@@ -1842,7 +1860,7 @@ function PlayerMedia({
       </div><div className="player__group">
         {mini && <div className="player__mini-actions">
           {/* 手机上控件很挤，这里用文字而不是双箭头图标，避免被误读成「快进」 */}
-          <button type="button" className="btn btn--ghost player__intro-mini" aria-expanded={introOpen} aria-haspopup="dialog" onClick={() => setIntroOpen(value => !value)}>片头/尾</button>
+          <button type="button" className="btn btn--ghost player__intro-mini" aria-expanded={introOpen} aria-haspopup="dialog" onClick={() => { if (introOpen) closeIntroPanel(); else setIntroOpen(true) }}>片头/尾</button>
           {speedPicker}
           {qualityPicker}
           {linePicker}
@@ -1855,7 +1873,7 @@ function PlayerMedia({
         {!mini && item.episodes && (legacyPicker
           ? <button ref={pickerButton} className="btn btn--ghost player__episodes" aria-expanded={panelOpen} onClick={() => setPanelOpen(true)}>{t.player.episodes}</button>
           : <Dialog.Trigger className="btn btn--ghost player__episodes">{t.player.episodes}</Dialog.Trigger>)}
-        {!mini && <button type="button" className="btn btn--ghost player__intro" aria-expanded={introOpen} aria-haspopup="dialog" onClick={() => setIntroOpen(value => !value)}>片头/尾</button>}
+        {!mini && <button type="button" className="btn btn--ghost player__intro" aria-expanded={introOpen} aria-haspopup="dialog" onClick={() => { if (introOpen) closeIntroPanel(); else setIntroOpen(true) }}>片头/尾</button>}
         {!mini && speedPicker}
         {!mini && qualityPicker}
         {!mini && linePicker}

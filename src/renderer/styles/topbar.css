@@ -89,22 +89,23 @@
     margin-left: var(--sp-3);
   }
 
-  /* ── 频道导航 ── */
+  /* ── 频道导航（仅 PC 桌面顶栏挂载；手机底部 dock 用 .bottom-nav__item，不受影响） ── */
   .nav {
     position: relative;
     display: flex;
     flex: none;
     align-self: stretch;
     align-items: center;
+    gap: 2px;
     margin-left: var(--sp-5);
   }
 
   .nav__item {
     display: grid;
     place-items: center;
-    height: 36px;
-    padding-inline: 14px;
-    font-size: var(--fs-15);
+    height: 38px;
+    padding-inline: 16px;
+    font-size: var(--fs-17);
     font-weight: var(--fw-medium);
     line-height: 1;
     color: var(--c-text-2);

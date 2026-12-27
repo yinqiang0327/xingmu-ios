@@ -52,6 +52,10 @@ export interface Account {
   cardKind?: string
   cardEndAt?: number
   createdAt?: number
+  /** 这个账号名下的设备（服务端 devices[]）：deviceId + 型号 + 最后活跃 */
+  devices?: { deviceId: string; model?: string; lastSeen?: number }[]
+  /** 最近一次被顶掉的设备码（服务端记录） */
+  kickedDevice?: string
   /** 会员到期后收藏/历史还能保留的天数（服务端 keepDays，默认 7） */
   keepDays?: number
   /** 上述保留期还剩几天 */
@@ -109,8 +113,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export async function login(user: string, pass: string, code = ''): Promise<{ token: string; account: Account }> {
-  const body = await call<{ token: string; account: Account }>('/api/login', {
+/** 这次登录顶掉了谁（服务端只在这一台真的顶掉别人时返回，没顶就是 null） */
+export interface KickedInfo { deviceId: string; model: string; tail: string }
+
+export async function login(user: string, pass: string, code = ''): Promise<{ token: string; account: Account; kicked?: KickedInfo | null }> {
+  const body = await call<{ token: string; account: Account; kicked?: KickedInfo | null }>('/api/login', {
     method: 'POST',
     body: JSON.stringify({ user, pass, code, deviceId: deviceCode, model: 'web' }),
   })
@@ -159,9 +166,10 @@ export interface Order {
 }
 
 export async function createOrder(plan: string): Promise<{ order: Order; repeat?: boolean }> {
+  // 带上设备码：审批通过后服务端凭它把设备绑回账号，端上重开即可免密恢复登录态
   const body = await call<{ order: Order; repeat?: boolean }>('/api/order', {
     method: 'POST',
-    body: JSON.stringify({ token: savedToken(), plan }),
+    body: JSON.stringify({ token: savedToken(), plan, deviceId: deviceCode, model: 'web' }),
   })
   return body
 }

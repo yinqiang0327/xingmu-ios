@@ -22,6 +22,23 @@ function deviceLabel(platform: string): string {
   return '电脑'
 }
 
+/** 设备行用：优先型号，其次按设备码前缀猜端（web- / TV 型号 / 手机壳） */
+function deviceLabelFromId(deviceId: string, model?: string): string {
+  const m = String(model || '').trim()
+  if (m) return m
+  const id = String(deviceId || '')
+  if (id.startsWith('web-')) return '网页 / 电脑端'
+  return '设备'
+}
+
+/** 最后活跃：今天只给时间，超过一天给「N 天前」 */
+function lastSeenText(at: number): string {
+  const diff = Date.now() - at
+  if (diff < 60 * 60 * 1000) return Math.max(1, Math.round(diff / 60000)) + ' 分钟前'
+  if (diff < 24 * 60 * 60 * 1000) return Math.round(diff / 3600000) + ' 小时前'
+  return Math.round(diff / 86400000) + ' 天前'
+}
+
 export function AccountPage() {
   const account = useAccount()
   const auth = useAuth()
@@ -86,6 +103,8 @@ export function AccountPage() {
   const seats = current.seats || current.maxDevices || current.card?.seats || 1
   const platform = window.panda?.app.platform ?? ''
   const deviceTail = (current.deviceId || '').slice(-6) || '——'
+  const deviceId = current.deviceId || ''
+  const devList = (current.devices ?? []).slice(0, 12)
   const list = orders ?? []
   const shown = list.slice(0, 1)
 
@@ -137,7 +156,28 @@ export function AccountPage() {
           </div>
           <button type="button" className="me-btn acc-device__relogin" onClick={() => auth.openPanel('login')}>重新登录</button>
         </div>}
-        <p className="acc-line acc-hint">同一张卡可登录 {seats} 台，同时在播也是 {seats} 路；换设备直接登就行，会自动顶掉最久没用的那台。</p>
+        <div className="acc-card__head" style={{ marginTop: 12 }}>
+          <b>登录中的设备</b>
+          <span className="acc-card__sub">已用 {devList.length}/{seats} 席</span>
+        </div>
+        <ul className="acc-devlist">
+          {devList.length === 0 && <li className="acc-line acc-hint">还没有记录到设备。</li>}
+          {devList.map(item => {
+            const seen = Number(item.lastSeen) || 0
+            const online = seen > 0 && Date.now() - seen < 5 * 60 * 1000
+            return <li key={item.deviceId} className="acc-devrow" data-self={dataAttr(item.deviceId === deviceId)}>
+              <span className={`acc-device__dot${online ? '' : ' acc-device__dot--off'}`} aria-hidden="true" />
+              <div>
+                <b>{item.deviceId === deviceId ? '本机' : '其他设备'} · {deviceLabelFromId(item.deviceId, item.model)}</b>
+                <p className="acc-line">
+                  尾号 <span className="acc-mono">{String(item.deviceId).slice(-4).toUpperCase()}</span>
+                  {seen > 0 && ` · ${online ? '在线' : '最后活跃 ' + lastSeenText(seen)}`}
+                </p>
+              </div>
+            </li>
+          })}
+        </ul>
+        <p className="acc-line acc-hint">同一张卡可登录 {seats} 台，同时在播也是 {seats} 路；席位满了直接登就会顶掉最久没用的那台，不需要在这里下线设备。</p>
       </section>
 
       <section className="acc-card">

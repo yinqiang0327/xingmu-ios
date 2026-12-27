@@ -11,3 +11,17 @@
   /* 用 block 而不是 swap：4MB 行书在真机上加载期间先显示系统字体，用户会看到字标「变了个字体」，宁可不显示也不要跳 */
   font-display: block;
 }
+
+/* ════════════════════════════════════════════════════════════════════
+   英文行书（第 17 条）：Yellowtail by Astigmatic，Apache-2.0，可商用可内置。
+   只含启动页那句 "PREMIUM CINEMA" 的子集（大写 10 字母 + 空格），woff2 1.9KB / ttf 3.0KB，
+   跟中文行书一样打进包内，断网也生效（不依赖任何 CDN）。
+   ════════════════════════════════════════════════════════════════════ */
+@font-face {
+  font-family: 'Star Script';
+  src: url('../brand/yellowtail-script.woff2') format('woff2'),
+       url('../brand/yellowtail-script.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}

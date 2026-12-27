@@ -434,24 +434,27 @@
   .hero__shade {
     position: absolute;
     top: 0; right: 0; bottom: 0; left: 0;
+    /* 纯装饰层：不挡「播放/详情」按钮点击 */
     pointer-events: none;
+    /* 注意：底部渐变不能用 var(--c-bg) 当颜色停点——主题模块把 --c-bg 写成了多层 radial-gradient
+       图像列表，塞进 linear-gradient 的颜色位会让整条渐变失效（浅色海报上标题直接没对比）。
+       这里统一用 --ink-rgb 纯色透明度。底层只压底部约一半高度，向上渐隐到透明，不压暗整张海报。 */
     background:
       linear-gradient(
         to top,
-        var(--c-bg) 0%,
-        rgb(var(--ink-rgb) / 0.88) 9%,
-        rgb(var(--ink-rgb) / 0.6) 22%,
-        rgb(var(--ink-rgb) / 0.26) 37%,
-        rgb(var(--ink-rgb) / 0) 56%
+        rgb(var(--ink-rgb) / 0.92) 0%,
+        rgb(var(--ink-rgb) / 0.72) 38%,
+        rgb(var(--ink-rgb) / 0.28) 66%,
+        rgb(var(--ink-rgb) / 0) 100%
       ),
       linear-gradient(
         to right,
-        rgb(var(--ink-rgb) / 0.86) 0%,
-        rgb(var(--ink-rgb) / 0.64) 22%,
-        rgb(var(--ink-rgb) / 0.28) 44%,
-        rgb(var(--ink-rgb) / 0) 66%
+        rgb(var(--ink-rgb) / 0.78) 0%,
+        rgb(var(--ink-rgb) / 0.5) 26%,
+        rgb(var(--ink-rgb) / 0.18) 48%,
+        rgb(var(--ink-rgb) / 0) 68%
       ),
-      linear-gradient(to bottom, rgb(var(--ink-rgb) / 0.58) 0%, rgb(var(--ink-rgb) / 0.2) 15%, rgb(var(--ink-rgb) / 0) 30%);
+      linear-gradient(to bottom, rgb(var(--ink-rgb) / 0.5) 0%, rgb(var(--ink-rgb) / 0.16) 14%, rgb(var(--ink-rgb) / 0) 28%);
   }
 
   .hero__body {
@@ -511,12 +514,18 @@
     font-weight: 400;
     line-height: var(--lh-tight);
     letter-spacing: 0.04em;
-    text-shadow: var(--text-shadow-media);
+    /* 浅色海报兜底：先一层紧贴的深色投影，再叠加原有的远距离柔光 */
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.65), var(--text-shadow-media);
     text-wrap: balance;
   }
 
   .hero__meta {
     margin-top: var(--sp-4);
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.65);
+  }
+
+  .hero__kicker {
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.65);
   }
 
   .hero__tagline {
@@ -526,7 +535,9 @@
     overflow: hidden;
     font-size: var(--fs-16);
     line-height: var(--lh-normal);
-    color: rgb(var(--paper-rgb) / 0.86);
+    color: rgb(var(--paper-rgb) / 0.92);
+    /* 浅色海报上的正文兜底投影 */
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.72), 0 4px 18px rgb(0 0 0 / 0.45);
     text-wrap: pretty;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -537,6 +548,12 @@
     display: flex;
     gap: var(--sp-3);
     margin-top: 28px;
+  }
+
+  /* 次按钮（玻璃底）压在亮海报上时，用投影 + 内描边保住轮廓与文字对比；主按钮是金底深字，不加投影 */
+  .hero__actions .btn--glass {
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.65);
+    box-shadow: 0 2px 14px rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--c-line-2);
   }
 
   /* 右下角的缩略图翻页器：当前项底部有一条走动的计时线 */

@@ -60,7 +60,10 @@
     background:
       linear-gradient(
         to top,
-        var(--c-bg) 0%,
+        /* 不能用 var(--c-bg) 当颜色停点：theme.ts 把它写成多层 radial-gradient 图像列表，
+           代入 linear-gradient 颜色位会让整条 background 声明在计算值阶段失效（实测 background-image:none，
+           详情页底部遮罩整体消失）。这里用与 --c-bg 末层 --ink-950 同色的不透明墨底。 */
+        rgb(var(--ink-rgb) / 1) 0%,
         rgb(var(--ink-rgb) / 0.9) 14%,
         rgb(var(--ink-rgb) / 0.66) 32%,
         rgb(var(--ink-rgb) / 0.36) 54%,

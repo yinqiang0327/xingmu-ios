@@ -21,6 +21,7 @@ import { MePage } from './MePage'
 import { AccountPage } from './AccountPage'
 import { RankPage } from './RankPage'
 import { LivePage } from './LivePage'
+import { prefetchLiveList } from './live-cache'
 import { isMobilePlatform, useDeviceLayout, type FormFactor } from './device'
 const Player = lazy(() => import('./Player'))
 
@@ -410,6 +411,9 @@ function AppContent() {
     const playRoute = route.path.startsWith('/play/')
     void ensureGate(playRoute ? { maxAgeMs: PLAY_GATE_MAX_AGE_MS } : undefined)
   }, [route.key, route.path])
+  // 直播列表启动空闲预取：PC 直播页 / 手机 web 共用缓存，进直播前先拉好并按 liveVer 校验。
+  // 手机端当前没有直播入口（/live 在非 desktop 回退首页），预取结果先预热，入口放开即「点开就有」。
+  useEffect(() => { prefetchLiveList() }, [])
   const [updateJob, setUpdateJob] = useState<{ version: string; percent: number | null } | null>(null)
   const runUpdate = useCallback(async (version: string, percent: number | null) => {
     setUpdateJob({ version, percent })

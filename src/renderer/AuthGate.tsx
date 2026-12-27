@@ -19,7 +19,8 @@ import { AccountField } from './brand/AccountField'
 import { Splash } from './Splash'
 import { MemberPanel } from './MemberPanel'
 import { useSupport } from './support'
-import { useNotify } from './state'
+import { useConfirm, useNotify } from './state'
+import { resetRemoteState, syncFromCloud } from './remote-state'
 import { useBackHandler, useRoute } from './router'
 import { Icon } from './components'
 import { t } from '../contract/copy'
@@ -41,7 +42,7 @@ export interface AuthValue {
   login: (user: string, pass: string, code?: string) => Promise<GateResult>
   register: (user: string, pass: string) => Promise<GateResult>
   changePassword: (pass: string) => Promise<void>
-  signOut: () => void
+  signOut: () => void | Promise<void>
   refresh: () => void
 }
 
@@ -92,6 +93,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [panel, setPanel] = useState<GatePanelKind>('')
   const [tick, setTick] = useState(0)
   const busy = useRef(false)
+  const notify = useNotify()
+  const confirm = useConfirm()
   const gateStateRef = useRef(gateState)
   gateStateRef.current = gateState
 
@@ -186,12 +189,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback(async (user: string, pass: string, code?: string): Promise<GateResult> => {
-    try { await apiLogin(user, pass, code) } catch (cause) {
+    let kicked: { model?: string; tail?: string } | null | undefined
+    try { kicked = (await apiLogin(user, pass, code)).kicked } catch (cause) {
       throw cause instanceof AccountError ? cause : new AccountError('登录失败，稍后再试', 0)
     }
+    // A 端（顶人的这台）：只在真的顶掉了设备时才提示一句，不弹遮挡、不用"被顶"这种被动措辞；
+    // 没顶掉任何人就完全静默。
+    if (kicked && (kicked.model || kicked.tail)) {
+      notify(`已在这台登录，${kicked.model || '另一台设备'}已自动退出`)
+    }
+    // 换了账号：先丢掉上一个账号的 revision，再把云端那份并回本地，
+    // 否则第一次推送会和别人（或自己另一台）的 revision 撞、被服务端整份覆盖。
+    resetRemoteState()
+    void syncFromCloud()
     // 登录成功后立刻复核 gate；ok 才允许撤遮挡（由 gateState 驱动）。
     return ensureGate({ force: true })
-  }, [])
+  }, [notify])
 
   const register = useCallback(async (user: string, pass: string): Promise<GateResult> => {
     try { await apiRegister(user, pass) } catch (cause) {
@@ -208,8 +221,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     panel, openPanel, closePanel,
     login, register,
     changePassword: async pass => { setAccount(await changePassword(pass)) },
-    signOut: () => {
+    signOut: async () => {
+      // 退出后必须重新输账号登录（服务端会把这台设备释放掉），误点代价高 → 二次确认
+      if (!await confirm({ title: '退出登录？', desc: '退出后需要重新输入账号登录，确定退出？', confirm: '退出登录', cancel: '取消' })) return
       apiLogout()
+      resetRemoteState()
       setAccount(null)
       setLimits(undefined)
       setLinePicker(false)
@@ -262,8 +278,8 @@ function GateLoginForm({ onDone, onCancel }: { onDone: () => void; onCancel: () 
       <input type="password" value={pass} autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
         onChange={event => setPass(event.target.value)} placeholder="默认 123456，改过就填新密码" /></label>
     {mode === 'login' && <label className="auth-cover__field"><span>登录码（只有第一次在这台设备登录才要）</span>
-      <input inputMode="numeric" value={code} onChange={event => setCode(event.target.value)} placeholder="6 位数字，没要就留空" /></label>}
-    {mode === 'login' && <p className="auth-cover__hint">新账号是「星幕」+8 位，框里只填后面 8 位；老的 6 位纯数字号直接填数字。要登录码时：在已经登录的那台设备（比如电视）上打开「我的 → 我的账号 → 换个设备登录 → 生成登录码」，拿到 6 位数字填上面的框，5 分钟内有效、只能用一次。</p>}
+      <input inputMode="numeric" value={code} onChange={event => setCode(event.target.value)} placeholder="没要就留空" /></label>}
+    {mode === 'login' && <p className="auth-cover__hint">需要登录码时：在已经登录的那台设备（比如电视）上打开「我的 → 我的账号 → 换个设备登录 → 生成登录码」，填到上面的框里，5 分钟内有效、只能用一次。</p>}
     {error && <p className="auth-cover__error" role="alert">{error}</p>}
     <div className="auth-cover__row">
       <button type="button" className="btn btn--ghost" onClick={onCancel}>返回</button>
@@ -374,6 +390,8 @@ export function AuthCover() {
           {secondary}
         </div>
       )}
+      {/* 退出入口：只复用既有 signOut（清本地登录态并走既有 /api/logout 释放），不新增任何鉴权/网络逻辑。 */}
+      <button type="button" className="auth-cover__exit" onClick={() => { void auth.signOut() }}>退出登录</button>
     </div>
   </div>
 }

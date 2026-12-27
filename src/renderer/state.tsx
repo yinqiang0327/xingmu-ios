@@ -7,7 +7,7 @@ import { t } from '../contract/copy'
 import { extra } from '../copy.extra'
 import type { StateAction } from '../shared/api'
 import { playbackPreferences } from './playback-preferences'
-import { pullState, schedulePush } from './remote-state'
+import { schedulePush, syncFromCloud } from './remote-state'
 import { useBackHandler } from './router'
 import { isMobilePlatform } from './device'
 
@@ -36,24 +36,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
       changed = true
       if (active) { setState(next); setReady(true); setError(null); schedulePush(next) }
     })
-    // 收藏/历史接服务端（与 TV 同一张存单）：本地先能用，再拿服务端的补齐
-    pullState().then(remote => {
-      if (!active || !remote || !remote.updatedAt) return
-      return window.panda.user.get().then(local => {
-        if (!active) return
-        const favs = new Set(local.favorites)
-        const missingFavs = remote.favorites.filter(id => !favs.has(id)).slice(0, 60)
-        const localHist = new Map(local.history.map(entry => [entry.id, entry]))
-        const missingHist = remote.history
-          .filter(entry => {
-            const hit = localHist.get(entry.id)
-            return !hit || (Number(entry.at) || 0) > (Number(hit.at) || 0)
-          })
-          .slice(0, 60)
-        missingFavs.forEach(id => { window.panda.user.dispatch({ type: 'favorite', id }).catch(() => {}) })
-        missingHist.forEach(entry => { window.panda.user.dispatch({ type: 'history:restore', entry }).catch(() => {}) })
-      })
-    }).catch(() => { /* 没网就用本地的 */ })
+    // 收藏/历史接服务端（与 TV 同一张存单）：本地先能用，再把服务端那份并回来
+    // （合并规则与冲突重推都在 remote-state.syncFromCloud 里，TV 端 pullAndMerge 同口径）
+    void syncFromCloud().catch(() => { /* 没网就用本地的 */ })
     window.panda.user.get().then(next => {
       if (active) { if (!changed) setState(next); setReady(true); setError(null) }
     }, problem => { if (active) setError(problem) })
