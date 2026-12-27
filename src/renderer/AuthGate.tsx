@@ -55,7 +55,11 @@ export function useAuth(): AuthValue {
 }
 
 /** 六态文案逐字照实施规范第二节；expired 的保留天数沿用账号上的 keepDays/keepLeftDays。 */
-export function gateCopy(state: GateState, account: Account | null): { title: string; desc: string } {
+/**
+ * hint：服务端原话（gate / auto 的 msg）。席位不够停在登录页时，把那句「已用 x/y 席…」原样给用户看，
+ * 而不是只给一句固定引导语 —— 否则用户不知道为什么这台机器不自动登录。
+ */
+export function gateCopy(state: GateState, account: Account | null, hint = ''): { title: string; desc: string } {
   switch (state) {
     case 'expired': {
       const keep = account?.keepDays ?? 7
@@ -75,7 +79,12 @@ export function gateCopy(state: GateState, account: Account | null): { title: st
     case 'device':
       return { title: '这台设备已绑定其它账号', desc: '一个设备只能绑一个账号，要换号请重新登录（需登录码）' }
     case 'nologin':
-      return { title: '需要登录', desc: '登录后才能播放，收藏和历史会跟账号一起回来。' }
+      return {
+        title: '需要登录',
+        desc: hint.includes('席')
+          ? `${hint}登录后就能继续看，收藏和历史会跟账号一起回来。`
+          : '登录后才能播放，收藏和历史会跟账号一起回来。',
+      }
     case 'offline':
       return { title: '网络连不上', desc: '这台设备还没连上服务器。换个网络（比如手机热点）再点重试；一直不行就联系客服。' }
     default:
@@ -324,7 +333,7 @@ export function AuthCover() {
   const support = useSupport()
   const primaryRef = useRef<HTMLButtonElement>(null)
   const state = auth.gateState
-  const copy = gateCopy(state, auth.account)
+  const copy = gateCopy(state, auth.account, auth.message)
   // 永久卡：kicked 遮挡不显示「升级会员」
   const canUpgrade = !auth.account?.permanent
 
@@ -403,7 +412,7 @@ export function GateNotice() {
   const route = useRoute()
   if (route.path === '/me/account') return null
   if (auth.gateState === 'ok') return null
-  const copy = gateCopy(auth.gateState, auth.account)
+  const copy = gateCopy(auth.gateState, auth.account, auth.message)
   const kick = auth.gateState === 'kicked' || auth.gateState === 'device'
   return <div className={`gate-notice gate-notice--${auth.gateState}`} role="alert">
     <div className="gate-notice__text">
