@@ -117,8 +117,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!savedToken()) {
           try { await autoBind() } catch (cause) {
             if (!dead) {
+              // 主动退出过的设备：服务端拒绝自动开户（need=login），应停在登录页，
+              // 不能报「网络连不上」，更不能自己再建一个新免费号。
+              const needLogin = cause instanceof AccountError && cause.need === 'login'
               reportGateResult({
-                ok: false, code: 'offline',
+                ok: false, code: needLogin ? 'nologin' : 'offline',
                 msg: cause instanceof Error ? cause.message : '网络不通，检查一下网络再试',
                 account: null,
               })

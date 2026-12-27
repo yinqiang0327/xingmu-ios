@@ -252,6 +252,19 @@ export async function pulseTakeover(sid: string): Promise<boolean> {
 }
 
 export function logout() {
+  const token = savedToken()
+  if (token) {
+    // 主动退出必须同时通知服务端释放这台设备：否则 deviceBind 还挂着旧号，
+    // «退出 → 换别的号登录» 会被「这台设备已绑定其它账号」挡住（线上实测卡死点）。
+    try {
+      fetch(`${BASE}/api/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, deviceId: deviceCode }),
+        keepalive: true,
+      }).catch(() => { /* 断网也要能退出，本地照清 */ })
+    } catch { /* ignore */ }
+  }
   saveToken('')
 }
 
