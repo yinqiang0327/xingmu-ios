@@ -260,7 +260,7 @@ function GateLoginForm({ onDone, onCancel }: { onDone: () => void; onCancel: () 
         onChange={event => setPass(event.target.value)} placeholder="默认 123456，改过就填新密码" /></label>
     {mode === 'login' && <label className="auth-cover__field"><span>登录码（只有第一次在这台设备登录才要）</span>
       <input inputMode="numeric" value={code} onChange={event => setCode(event.target.value)} placeholder="6 位数字，没要就留空" /></label>}
-    {mode === 'login' && <p className="auth-cover__hint">前面的「星幕」是固定的，不用自己打；老的 6 位纯数字号直接填数字。要登录码时：在已经登录的那台设备（比如电视）上打开「我的 → 我的账号 → 换个设备登录 → 生成登录码」，拿到 6 位数字填上面的框，5 分钟内有效、只能用一次。</p>}
+    {mode === 'login' && <p className="auth-cover__hint">新账号是「星幕」+8 位，框里只填后面 8 位；老的 6 位纯数字号直接填数字。要登录码时：在已经登录的那台设备（比如电视）上打开「我的 → 我的账号 → 换个设备登录 → 生成登录码」，拿到 6 位数字填上面的框，5 分钟内有效、只能用一次。</p>}
     {error && <p className="auth-cover__error" role="alert">{error}</p>}
     <div className="auth-cover__row">
       <button type="button" className="btn btn--ghost" onClick={onCancel}>返回</button>

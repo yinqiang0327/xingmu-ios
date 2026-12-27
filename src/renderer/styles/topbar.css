@@ -380,6 +380,7 @@
   @supports ((-webkit-background-clip: text) or (background-clip: text)) {
     html[data-accent-grad='true'] .brand-wordmark,
     html[data-accent-grad='true'] .splash__word,
+    html[data-accent-grad='true'] .splash__sub,
     html[data-accent-grad='true'] .me-acccard__nick,
     html[data-accent-grad='true'] .acc-name > b,
     html[data-accent-grad='true'] .about__name,
