@@ -127,11 +127,11 @@ export function errorText(error: unknown) {
 
 export function useNotify() {
   const manager = Toast.useToastManager()
-  return useCallback((text: string, action?: { label: string; onClick: () => void }) => {
+  return useCallback((text: string, action?: { label: string; onClick: () => void }, timeoutMs?: number) => {
     manager.close()
     manager.add({
       title: text,
-      timeout: action ? TOAST_ACTION_MS : TOAST_MS,
+      timeout: timeoutMs ?? (action ? TOAST_ACTION_MS : TOAST_MS),
       actionProps: action ? { children: action.label, onClick: action.onClick } : undefined,
     })
   }, [manager])

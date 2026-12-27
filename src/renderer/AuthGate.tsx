@@ -70,7 +70,7 @@ export function gateCopy(state: GateState, account: Account | null): { title: st
     case 'kicked':
       return {
         title: '账号已在另一台设备登录',
-        desc: '这个账号刚在另一台设备登录，这台被顶掉了。想在这台继续看，点「重新登录」就好。',
+        desc: '这个账号刚在另一台设备登录。想在这台继续看，点「重新登录」就好。',
       }
     case 'device':
       return { title: '这台设备已绑定其它账号', desc: '一个设备只能绑一个账号，要换号请重新登录（需登录码）' }
@@ -196,7 +196,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A 端（顶人的这台）：只在真的顶掉了设备时才提示一句，不弹遮挡、不用"被顶"这种被动措辞；
     // 没顶掉任何人就完全静默。
     if (kicked && (kicked.model || kicked.tail)) {
-      notify(`已在这台登录，${kicked.model || '另一台设备'}已自动退出`)
+      // A 端（顶人的那台）：只在服务端确认顶掉了设备时提示一次，固定 3 秒后自动消失
+      notify(`已在这台登录，${kicked.model || '另一台设备'}已自动退出`, undefined, 3000)
     }
     // 换了账号：先丢掉上一个账号的 revision，再把云端那份并回本地，
     // 否则第一次推送会和别人（或自己另一台）的 revision 撞、被服务端整份覆盖。
@@ -263,7 +264,6 @@ function GateLoginForm({ onDone, onCancel }: { onDone: () => void; onCancel: () 
       // 登录接口成功：先关浮层，gate 已在 login/register 内复核；ok 才撤遮挡，
       // 若仍是 device/kicked，遮挡或账号页设备卡会按新状态继续展示。
       onDone()
-      notify('已在这台登录，另一台将掉线')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '操作失败，稍后再试')
     } finally {
