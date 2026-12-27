@@ -229,7 +229,7 @@ export async function gate(): Promise<GateResult> {
 }
 
 /* 起播前上报一次：拿线路按钮开关 + 同时播放名额（超了返回 busy 列表给「抢占」） */
-export async function pulse(sid: string, playing: boolean): Promise<{ ok: number; code?: string; lp?: number; busy?: Array<{ name?: string }>; limits?: { devices: number; streams: number } }> {
+export async function pulse(sid: string, playing: boolean): Promise<{ ok: number; code?: string; lp?: number; busy?: Array<{ name?: string }>; limits?: { devices: number; streams: number }; msg?: string; keepDays?: number; keepLeftDays?: number }> {
   const token = savedToken()
   if (!token) return { ok: 0, code: 'nologin' }
   try {

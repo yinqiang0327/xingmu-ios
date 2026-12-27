@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiBase } from './account'
+import { ensureGate, PLAY_GATE_MAX_AGE_MS } from './gate-guard'
 import { useNotify } from './state'
 
 interface Channel { name: string; url: string; urls?: string[] }
@@ -40,14 +41,23 @@ export function LivePage() {
   const epgCache = useRef(new Map<string, { at: number; byStation: Record<string, Programme[]> }>())
 
   useEffect(() => {
+    let dead = false
     void fetch(`${apiBase()}/api/live/list`)
-      .then(response => response.json())
-      .then((json: { groups?: Group[] }) => {
-        const list = (json.groups ?? []).filter(group => group.channels?.length)
+      .then(async response => {
+        const json = await response.json().catch(() => null) as { groups?: Group[]; code?: string | number } | null
+        // 服务端内容接口兜底：非 ok 一律 403 + {code}，交给全局 gate 遮挡
+        if (!response.ok || (json?.code && json.code !== 0)) {
+          void ensureGate({ force: true })
+          if (!dead) setError('直播源暂时不可用，正在校验账号…')
+          return
+        }
+        const list = (json?.groups ?? []).filter(group => group.channels?.length)
+        if (dead) return
         setGroups(list)
         setCurrent(list[0]?.channels[0])
       })
-      .catch(() => setError('直播源加载失败'))
+      .catch(() => { if (!dead) setError('直播源加载失败') })
+    return () => { dead = true }
   }, [])
 
   const channelUrl = useMemo(() => {
@@ -132,7 +142,12 @@ export function LivePage() {
           {(groupAt === index || groupAt < 0) && <div className="live__channels">
             {group.channels.map(channel => <button key={`${group.name}-${channel.name}`} type="button"
               className="live__channel" data-active={channel.name === current?.name ? 'true' : 'false'}
-              onClick={() => { setCurrent(channel); setLineAt(0) }}>{channel.name}</button>)}
+              onClick={() => {
+                // 直播起播前复核门禁（5 分钟阈值）；非 ok 时全局遮挡接管，不切台。
+                void ensureGate({ maxAgeMs: PLAY_GATE_MAX_AGE_MS }).then(result => {
+                  if (result.ok) { setCurrent(channel); setLineAt(0) }
+                })
+              }}>{channel.name}</button>)}
           </div>}
         </div>)}
         {!groups.length && <p className="live__hint">正在读取频道…</p>}

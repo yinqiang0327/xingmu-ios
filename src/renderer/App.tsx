@@ -8,7 +8,8 @@ import type { WindowState } from '../shared/api'
 import { extra } from '../copy.extra'
 import { dataAttr, EmptyState, ErrorState, Icon, IconButton, Spinner, Tip, TooltipProvider } from './components'
 import { errorText, UiProvider, useConfirm, useNotify, useRemote, UserProvider, useUser, useWindowControlsContainer } from './state'
-import { AuthGate, AuthProvider, useAuth } from './AuthGate'
+import { AuthGate, AuthProvider, GateNotice, useAuth } from './AuthGate'
+import { ensureGate, PLAY_GATE_MAX_AGE_MS } from './gate-guard'
 import { back, go, handleBack, onRouteLeave, searchPath, searchTerm, submitSearch, useBackHandler, useRoute } from './router'
 import { pageMemory, pageMemoryKey } from './page-memory'
 import { ChannelPage, DetailPage, HomePage, LibraryPage, PersonPage, MobileWatchPage, RecoveryPage, SearchPage, SettingsPage } from './pages'
@@ -398,6 +399,17 @@ function AppContent() {
   const auth = useAuth()
   const confirm = useConfirm()
   const updateAsked = useRef(false)
+  // 入口门禁：切 tab / 切板块 / 进详情 / 搜索 / 人物页 / 直播 / 榜单 / 起播都走路由变化，
+  // 在这里集中复核一次 /api/gate（60 秒缓存；起播路由用 5 分钟阈值）。
+  // 账号页（/me）不挡；gateState 非 ok 时遮挡由 AuthGate 常驻，这里不重复发请求。
+  const gateStateRef = useRef(auth.gateState)
+  gateStateRef.current = auth.gateState
+  useEffect(() => {
+    if (route.path.startsWith('/me')) return
+    if (gateStateRef.current !== 'ok') return
+    const playRoute = route.path.startsWith('/play/')
+    void ensureGate(playRoute ? { maxAgeMs: PLAY_GATE_MAX_AGE_MS } : undefined)
+  }, [route.key, route.path])
   const [updateJob, setUpdateJob] = useState<{ version: string; percent: number | null } | null>(null)
   const runUpdate = useCallback(async (version: string, percent: number | null) => {
     setUpdateJob({ version, percent })
@@ -417,7 +429,7 @@ function AppContent() {
     }
   }, [platform])
   useEffect(() => {
-    if (updateAsked.current || !auth.ready || auth.blocked || !auth.account) return
+    if (updateAsked.current || !auth.ready || auth.gateState !== 'ok' || !auth.account) return
     if (!window.panda?.app) return
     updateAsked.current = true
     let cancelled = false
@@ -442,7 +454,7 @@ function AppContent() {
       })()
     }, 2200)
     return () => { cancelled = true; clearTimeout(timer); stopProgress?.() }
-  }, [auth.ready, auth.blocked, auth.account, runUpdate])
+  }, [auth.ready, auth.gateState, auth.account, runUpdate])
   const showTabs = mobile && isBrowseTab(route.path)
   const hidePhoneTopbar = isPhone && isPersonalTab(route.path)
   const showBottomNav = isPhone && (showTabs || hidePhoneTopbar || isRankTab(route.path)) && !phoneSearchOpen
@@ -553,10 +565,14 @@ function AppContent() {
   else if (route.path === '/live') page = formFactor === 'desktop' ? <LivePage /> : <HomePage />
   else page = <main className="page"><EmptyState text={extra.pageNotFound}><a className="btn" href="#/">{t.nav.home}</a></EmptyState></main>
   const fullStage = (Boolean(playing) || mobileWatch) && user.ready && !user.error
-  return <div className="app" data-platform={platform} data-mobile={dataAttr(mobile)} data-form-factor={formFactor} data-fullscreen={dataAttr(windowState.fullscreen)} data-topbar={hidePhoneTopbar ? 'none' : showTabs ? 'tabs' : undefined}>
+  return <div className="app" data-platform={platform} data-mobile={dataAttr(mobile)} data-form-factor={formFactor} data-fullscreen={dataAttr(windowState.fullscreen)} data-topbar={hidePhoneTopbar ? 'none' : showTabs ? 'tabs' : undefined}
+    inert={auth.gateState !== 'ok' && !route.path.startsWith('/me') ? true : undefined}>
     {formFactor === 'tablet' && !mobileWatch && <TabletRail path={route.path} showRank={platform === 'android' || platform === 'ios'} />}
     {!playing && !mobileWatch && !hidePhoneTopbar && <Topbar path={route.path} query={searchQuery} routeKey={route.key} scrolled={scrolled} hidden={showTabs && !phoneSearchActive && topbarHidden} formFactor={formFactor} onSearchOpenChange={setPhoneSearchOpen} />}
-    {fullStage ? page : <PageScroll pageKey={scrollKey} onScroll={handlePageScroll}>{page}</PageScroll>}
+    {fullStage ? page : <PageScroll pageKey={scrollKey} onScroll={handlePageScroll}>
+      {route.path.startsWith('/me') && <GateNotice />}
+      {page}
+    </PageScroll>}
     {showBottomNav && <BottomNav path={route.path} />}
     {!mobile && platform !== 'darwin' && <WindowControls state={windowState} />}
     {updateJob && <div className="update-pill" role="status" aria-live="polite">

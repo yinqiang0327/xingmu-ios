@@ -10,6 +10,7 @@ import { ErrorState, Icon, Spinner, Tabs } from './components'
 import { isMobilePlatform } from './device'
 import { useBackHandler } from './router'
 import { errorText, useRemote } from './state'
+import { ensureGate } from './gate-guard'
 import type { CloudDriveState } from '../shared/cloud-drives'
 
 type RouteView =
@@ -242,7 +243,10 @@ export const RouteSettings = memo(function RouteSettings() {
                   onClick={() => navigate({ kind: 'edit', id: selected.id })}>{extra.customRouteEdit}</button>
               </div>
             </div>}
-            {view.kind === 'plugins' && selected && <PluginApprovals id={selected.id} manageCloud={() => navigate({ kind: 'cloud', id: selected.id })} />}
+            {view.kind === 'plugins' && selected && <PluginApprovals id={selected.id} manageCloud={() => {
+              // 网盘是内容入口之一：先过门禁，非 ok 时全局遮挡接管，不进网盘页。
+              void ensureGate().then(result => { if (result.ok) navigate({ kind: 'cloud', id: selected.id }) })
+            }} />}
             {view.kind === 'cloud' && selected && <CloudDrives id={selected.id} />}
             {view.kind === 'edit' && selected && !config.loading && config.data !== undefined &&
               <RouteForm action={extra.customRouteSave} busy={busy} feedback={feedback} cancel={back}
@@ -551,6 +555,8 @@ function CloudDrives({ id }: { id: string }) {
     setSelected(provider); setCredential(''); setProblem('')
   }
   useBackHandler(Boolean(selected), () => { if (!pending) closeCredential() })
+  // 兜底：从其它入口直接落到网盘视图时也复核一次门禁。
+  useEffect(() => { void ensureGate() }, [])
   useEffect(() => {
     if (result.loading || pending) return
     const timer = setTimeout(result.reload, 2_000)

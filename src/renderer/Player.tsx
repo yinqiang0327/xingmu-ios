@@ -21,6 +21,7 @@ import { DanmuOverlay } from './DanmuOverlay'
 import { AirPlayCasting, DlnaCasting } from './PlayerCasting'
 import { usePlayerGestures } from './player-gestures'
 import { useAuth } from './AuthGate'
+import { ensureGate, getCachedGate, PLAY_GATE_MAX_AGE_MS } from './gate-guard'
 import { usePlaySession } from './play-session'
 import { playerPointerRatio } from './player-coordinates'
 import { useFullscreenLayout } from './fullscreen-layout'
@@ -151,6 +152,18 @@ export default function Player({
   const item = useRemote(() => window.panda.data.subject(id), [id])
   const catalogueRevision = useCatalogueRevision(id)
   const availability = useRemote(() => window.panda.data.availability(id, preferred, preferredKey), [id, catalogueRevision, preferred, preferredKey], true)
+  // 起播前门禁：上次 gate 结论超过 5 分钟必须复核；非 ok 不渲染播放器，全局遮挡接管。
+  // 已有新鲜 ok 快照时同步放行，切集不闪 loading、不卸载播放器。
+  const [playGate, setPlayGate] = useState<'checking' | 'ok' | 'blocked'>(() =>
+    getCachedGate()?.ok ? 'ok' : 'checking')
+  useEffect(() => {
+    let dead = false
+    void ensureGate({ maxAgeMs: PLAY_GATE_MAX_AGE_MS }).then(result => {
+      if (dead) return
+      setPlayGate(result.ok ? 'ok' : 'blocked')
+    })
+    return () => { dead = true }
+  }, [id, requested])
   const [initial, setInitial] = useState<{ number: number; key?: string; catalogue?: Availability }>()
   useEffect(() => {
     if (initial || (!availability.data && !availability.error)) return
@@ -181,9 +194,9 @@ export default function Player({
     }
     back('/detail/' + id)
   }
-  if (!item.data || !initial) {
+  if (playGate !== 'ok' || !item.data || !initial) {
     const Shell = embedded ? 'div' : 'main'
-    return <Shell className="player" data-embedded={dataAttr(embedded)} data-mini={dataAttr(embedded && !fullscreenLayout)} aria-busy={!item.error} data-error={dataAttr(item.error)} data-waiting={dataAttr(!item.error)}>
+    return <Shell className="player" data-embedded={dataAttr(embedded)} data-mini={dataAttr(embedded && !fullscreenLayout)} aria-busy={!item.error || playGate !== 'ok'} data-error={dataAttr(item.error)} data-waiting={dataAttr(!item.error || playGate !== 'ok')} data-gate={playGate === 'blocked' ? 'blocked' : undefined}>
       <header className="player__top"><IconButton name="arrow-left" className="icon-btn--lg" label={fullscreenLayout ? t.player.exitFullscreen : t.action.back} onClick={leaveLoading} /></header>
       <div className="player__center">{item.error ? <PlaybackError error={item.error} retry={item.reload} />
         : <span className="spinner" role="status" aria-label={extra.loading} />}</div>
@@ -247,7 +260,9 @@ function PlayerMedia({
   const sourceHealthy = useRef(false)
   const playRequested = useRef(true)
   const notifiedSwitchFailure = useRef<number | null>(null)
-  const linePickerAllowed = useAuth().linePicker
+  const auth = useAuth()
+  const linePickerAllowed = auth.linePicker
+  const gateState = auth.gateState
   const requestedSpeed = useRef<Speed>(sessionPreferences.speed ?? state.settings.speed)
   const activeSpeed = useRef<Speed>(sessionPreferences.activeSpeed ?? requestedSpeed.current)
   const panel = useRef<HTMLDivElement>(null)
@@ -1657,10 +1672,11 @@ function PlayerMedia({
     : <SelectMenu className="btn btn--ghost" label={extra.line} side="top" portalContainer={appHost}
       value={lineValue} items={lineItems} onChange={changeLine}>{extra.line}</SelectMenu>) : null
   useEffect(() => {
-    if (!playSession.blocked) return
+    if (!playSession.blocked && !playSession.gateCode && gateState === 'ok') return
+    // 同时播放被占 / 播放中被顶号或门禁失效：立刻暂停，全局 gate 遮挡会盖在播放器上。
     const el = video.current
     if (el && !el.paused) el.pause()
-  }, [playSession.blocked])
+  }, [playSession.blocked, playSession.gateCode, gateState])
 
   const shade = <div className="player__shade" />
   const showingSourceNotice = sourceNotice === noticeKey && !error && !casting

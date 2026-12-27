@@ -160,24 +160,30 @@
   .player .player__panel--dialog:is([data-starting-style], [data-ending-style]) { translate: 100% 0; }
 }
 
-/* 开机鉴权整屏遮挡：和 TV 端 gateAccount() 同款（网络/到期/停用/设备） */
+/* 开机鉴权整屏遮挡：和 TV 端 gateAccount() 同款（网络/到期/停用/设备/被顶）。
+   z-index 必须压过播放器面板/设置 Dialog（--z-dialog:400）与窗口按钮（700）。 */
 .auth-cover {
   position: fixed;
   top: 0; right: 0; bottom: 0; left: 0;
-  z-index: 90;
+  z-index: 1000;
   display: grid;
   place-items: center;
   padding: 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: radial-gradient(120% 90% at 50% 0%, #1b2233 0%, #0c0f16 55%, #07090d 100%);
 }
 .auth-cover--loading { background: #07090d; }
 .auth-cover__card {
   width: min(420px, 100%);
+  margin: auto;
   padding: 28px 26px 22px;
   border-radius: 20px;
   background: color-mix(in srgb, var(--c-raised) 92%, transparent);
   box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
   text-align: center;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
 }
 .auth-cover__brand {
   display: inline-flex;
@@ -205,6 +211,94 @@
 .auth-cover__row .btn { flex: 1; }
 .auth-cover__row .btn--ghost { border: 1px solid var(--c-line); background: transparent; color: var(--c-text); }
 .auth-cover__foot { margin: 16px 0 0; color: var(--c-muted); font-size: 12px; }
+
+/* 停用账号：只有客服码，没有主/次按钮 */
+.auth-cover__kefu { display: grid; justify-items: center; gap: 8px; margin-top: 4px; }
+.auth-cover__qr {
+  width: 184px; height: 184px; object-fit: contain;
+  padding: 10px; border-radius: 14px; background: #fff;
+}
+.auth-cover__qr--empty {
+  display: grid; place-items: center; color: #8a93a6; font-size: 12px;
+  background: var(--c-sunken); border: 1px dashed var(--c-line);
+}
+.auth-cover__kefu-name { margin: 4px 0 0; font-size: 14px; color: var(--c-text); }
+.auth-cover__kefu-tip { margin: 0; font-size: 12px; color: var(--c-muted); }
+
+/* 遮挡之上再叠一层的浮层（登录 / 会员卡）：取消只回遮挡，gateState 不变 */
+.gate-layer {
+  position: fixed; inset: 0; z-index: 1010;
+  display: grid; place-items: center;
+  padding: 24px;
+  overflow-y: auto; overscroll-behavior: contain;
+  background: rgb(4 6 10 / 62%);
+  backdrop-filter: blur(2px);
+}
+.gate-layer__card {
+  width: min(480px, 100%);
+  margin: auto;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  padding: 18px 20px 20px;
+  border-radius: 18px;
+  background: var(--c-raised);
+  box-shadow: 0 28px 70px rgb(0 0 0 / 55%);
+}
+.gate-layer__head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
+.gate-layer__head b { font-size: 16px; }
+.gate-layer__switch { display: block; margin: 12px auto 0; font-size: 13px; }
+.gate-layer .mc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 560px) {
+  .gate-layer { padding: 12px; }
+  .gate-layer__card { max-height: calc(100dvh - 24px); padding: 16px 14px 18px; }
+  .gate-layer .mc-grid { grid-template-columns: 1fr; }
+}
+
+/* 「我的」页被顶/到期提示条（账号页不挂整屏遮挡） */
+.gate-notice {
+  display: flex; align-items: center; gap: 12px;
+  margin: 0 0 14px; padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgb(229 83 75 / 0.45);
+  background: rgb(229 83 75 / 0.12);
+}
+.gate-notice--expired { border-color: rgb(232 180 74 / 0.45); background: rgb(232 180 74 / 0.12); }
+.gate-notice__text { flex: 1 1 auto; min-width: 0; }
+.gate-notice__text b { display: block; font-size: 13.5px; color: var(--c-text); }
+.gate-notice__text p { margin: 3px 0 0; font-size: 12px; line-height: 1.6; color: var(--c-muted); }
+.gate-notice__btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* 账号页设备卡：被顶状态 */
+.acc-device[data-kicked='true'] .acc-device__dot { background: #e5534b; box-shadow: 0 0 0 3px rgb(229 83 75 / 0.18); }
+.acc-device__dot--off { background: #e5534b !important; box-shadow: 0 0 0 3px rgb(229 83 75 / 0.18) !important; }
+.acc-device__kick {
+  display: flex; align-items: center; gap: 12px;
+  margin: 10px 0 4px; padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgb(229 83 75 / 0.45);
+  background: rgb(229 83 75 / 0.1);
+}
+.acc-device__kick b { font-size: 13px; color: #ff9a94; }
+.acc-device__kick .acc-line { margin: 3px 0 0; }
+.acc-device__relogin { flex: 0 0 auto; white-space: nowrap; }
+
+/* Toast 必须浮在门禁遮挡（1000）之上，登录成功提示不能被盖住 */
+.toast-viewport { z-index: 1200; }
+
+/* 小屏真机：遮挡卡片可滚动，主按钮始终在卡片内可见可点 */
+@media (max-width: 480px) {
+  .auth-cover { padding: 14px; }
+  .auth-cover__card { padding: 22px 18px 18px; max-height: calc(100dvh - 28px); }
+  .auth-cover__row { flex-direction: column; }
+  .auth-cover__row .btn { width: 100%; }
+  .auth-cover__qr { width: 150px; height: 150px; }
+  .gate-notice { flex-direction: column; align-items: stretch; }
+  .gate-notice__btn { width: 100%; }
+  .acc-device__kick { flex-direction: column; align-items: stretch; }
+}
 
 /* 设置 → 主题色色板（和 TV colorDots 同一套色：纯色一行 8 个、三色渐变一行 6 个） */
 .setrow--accents { align-items: stretch; flex-direction: column; gap: 9px; }

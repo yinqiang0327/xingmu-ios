@@ -1,24 +1,45 @@
-// 开机鉴权：和 TV 端同一套（/api/auto 自动开户 → /api/gate 查状态 → 四种遮挡）。
+// 开机鉴权 + 被顶号门禁：和 TV 端同一套状态机（gateState 六态 + web 离线态）。
+// 单一 gateState 驱动整屏遮挡；会员卡 / 登录都在遮挡之上再叠一层浮层，取消只回遮挡、不撤遮挡。
 // 没有账号的机器第一次打开会自动开一个试用号，之后所有播放都受账号状态约束。
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  AccountError, autoBind, changePassword, gate, login as apiLogin, logout as apiLogout, pulse,
-  register as apiRegister, savedToken, type Account, type GateCode,
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
+import {
+  AccountError, autoBind, changePassword, login as apiLogin, logout as apiLogout, pulse,
+  register as apiRegister, savedToken, type Account, type GateResult,
 } from './account'
+import {
+  ensureGate, getGateState, getLastGate, reportGateResult, subscribeGate, useGateState,
+  type GateState,
+} from './gate-guard'
 import { StarMark } from './brand/StarMark'
 import { AccountField } from './brand/AccountField'
 import { Splash } from './Splash'
+import { MemberPanel } from './MemberPanel'
+import { useSupport } from './support'
+import { useNotify } from './state'
+import { useBackHandler, useRoute } from './router'
+import { Icon } from './components'
 import { t } from '../contract/copy'
+
+export type GatePanelKind = '' | 'login' | 'member'
 
 export interface AuthValue {
   ready: boolean
   account: Account | null
-  blocked: GateCode
+  /** 单一门禁状态：ok / kicked / expired / disabled / device / nologin / offline */
+  gateState: GateState
   message: string
   limits?: { devices: number; streams: number }
   linePicker: boolean
-  login: (user: string, pass: string, code?: string) => Promise<void>
-  register: (user: string, pass: string) => Promise<void>
+  /** 遮挡之上的浮层：登录 / 会员卡（账号页设备卡也能唤起） */
+  panel: GatePanelKind
+  openPanel: (panel: Exclude<GatePanelKind, ''>) => void
+  closePanel: () => void
+  login: (user: string, pass: string, code?: string) => Promise<GateResult>
+  register: (user: string, pass: string) => Promise<GateResult>
   changePassword: (pass: string) => Promise<void>
   signOut: () => void
   refresh: () => void
@@ -32,15 +53,59 @@ export function useAuth(): AuthValue {
   return value
 }
 
+/** 六态文案逐字照实施规范第二节；expired 的保留天数沿用账号上的 keepDays/keepLeftDays。 */
+export function gateCopy(state: GateState, account: Account | null): { title: string; desc: string } {
+  switch (state) {
+    case 'expired': {
+      const keep = account?.keepDays ?? 7
+      const left = account?.keepLeftDays
+      const keepText = left != null && left > 0
+        ? `收藏和历史还保留 ${left} 天，续费后原样回来。`
+        : `收藏和历史到期后保留 ${keep} 天，别拖太久。`
+      return { title: '会员已到期', desc: `续费后就能继续看。${keepText}` }
+    }
+    case 'disabled':
+      return { title: '此账号不可用', desc: '请联系客服' }
+    case 'kicked':
+      return {
+        title: '账号已在另一台设备登录',
+        desc: '这个账号刚在另一台设备登录，这台被顶掉了。想在这台继续看，点「重新登录」就好。',
+      }
+    case 'device':
+      return { title: '这台设备已绑定其它账号', desc: '一个设备只能绑一个账号，要换号请重新登录（需登录码）' }
+    case 'nologin':
+      return { title: '需要登录', desc: '登录后才能播放，收藏和历史会跟账号一起回来。' }
+    case 'offline':
+      return { title: '网络连不上', desc: '这台设备还没连上服务器。换个网络（比如手机热点）再点重试；一直不行就联系客服。' }
+    default:
+      return { title: '账号还没就绪', desc: '这台设备会自动生成账号，稍等一下再试；也可以输入已有账号的密码登录。' }
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const gateState = useGateState()
   const [ready, setReady] = useState(false)
   const [account, setAccount] = useState<Account | null>(null)
-  const [blocked, setBlocked] = useState<GateCode>('')
   const [message, setMessage] = useState('')
   const [limits, setLimits] = useState<{ devices: number; streams: number } | undefined>()
   const [linePicker, setLinePicker] = useState(false)
+  const [panel, setPanel] = useState<GatePanelKind>('')
   const [tick, setTick] = useState(0)
   const busy = useRef(false)
+  const gateStateRef = useRef(gateState)
+  gateStateRef.current = gateState
+
+  const applyResult = useCallback((result: GateResult | null) => {
+    if (!result) return
+    if (result.account) setAccount(result.account)
+    setLimits(result.limits)
+    setMessage(result.msg ?? '')
+  }, [])
+
+  // gate-guard 是单一数据源：ensureGate / 心跳复核 / 登录复核都从这里回流账号与限额。
+  useEffect(() => subscribeGate(() => {
+    applyResult(getLastGate())
+  }), [applyResult])
 
   // 开机：没 token 就先 /api/auto 开一个，然后 /api/gate 查一次
   useEffect(() => {
@@ -52,161 +117,287 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!savedToken()) {
           try { await autoBind() } catch (cause) {
             if (!dead) {
-              setBlocked('offline')
-              setMessage(cause instanceof Error ? cause.message : '网络不通，检查一下网络再试')
+              reportGateResult({
+                ok: false, code: 'offline',
+                msg: cause instanceof Error ? cause.message : '网络不通，检查一下网络再试',
+                account: null,
+              })
               setReady(true)
             }
             return
           }
         }
-        const result = await gate()
+        let result = await ensureGate({ force: true })
         if (dead) return
-        if (result.account) setAccount(result.account)
-        setLimits(result.limits)
-        if (result.ok) { setBlocked(''); setMessage(''); setReady(true); return }
         // 登录失效（被后台删号/换设备）——重开一次自动开户再试
         if (result.code === 'nologin' && savedToken()) {
           apiLogout()
           try { await autoBind() } catch { /* ignore */ }
-          const again = await gate()
+          result = await ensureGate({ force: true })
           if (dead) return
-          if (again.account) setAccount(again.account)
-          setLimits(again.limits)
-          setBlocked(again.ok ? '' : again.code || 'nologin')
-          setMessage(again.msg)
-          setReady(true)
-          return
         }
-        setBlocked(result.code || 'nologin')
-        setMessage(result.msg)
+        applyResult(result)
         setReady(true)
       } finally {
         busy.current = false
       }
     })()
     return () => { dead = true }
-  }, [tick])
+  }, [tick, applyResult])
 
-  // 心跳：每 10 分钟问一次（后台停用/改短到期，客户端 10 分钟内就能反映）
+  // 交互级入口守卫：榜单内部 board tab、板块筛选 chips 等不改 hash 的切换，
+  // 路由守卫覆盖不到；在捕获阶段统一补一次 ensureGate（60s 缓存，最多每分钟一次请求）。
+  // 已是非 ok 时不发请求（非 ok 不缓存，避免每次点击都打服务端），复核交给 60s 心跳。
   useEffect(() => {
-    if (blocked) return
-    const timer = setInterval(() => {
-      pulse('web-heartbeat', false).then(result => {
-        if (result.code === 'disabled') { setBlocked('disabled'); setMessage('这个账号已被停用') }
-        else if (result.code === 'expired') { setBlocked('expired'); setMessage('会员已到期') }
-        else if (result.code === 'nologin') { setBlocked('nologin'); setMessage('登录已失效，请重新登录') }
-        else if (result.code === 'kicked') { setBlocked('kicked'); setMessage('这个账号刚在另一台设备登录，这台被顶掉了。') }
-        else {
-          if (result.limits) setLimits(result.limits)
-          setLinePicker(result.lp === 1)
-        }
-      }).catch(() => { /* 心跳失败不打扰用户 */ })
-    }, 10 * 60 * 1000)
-    return () => clearInterval(timer)
-  }, [blocked])
-
-  const afterAuth = useCallback(async () => {
-    const result = await gate()
-    setAccount(result.account)
-    setLimits(result.limits)
-    setBlocked(result.ok ? '' : result.code || 'nologin')
-    setMessage(result.msg)
+    const touch = () => {
+      if (getGateState() !== 'ok') return
+      void ensureGate()
+    }
+    document.addEventListener('pointerdown', touch, true)
+    document.addEventListener('keydown', touch, true)
+    return () => {
+      document.removeEventListener('pointerdown', touch, true)
+      document.removeEventListener('keydown', touch, true)
+    }
   }, [])
 
+  // 心跳：每 60 秒一次（/api/pulse 很轻），被顶号 1 分钟内发现。
+  // 播放中的 2 分钟会话续期在 play-session.ts，不受这里影响。
+  useEffect(() => {
+    const timer = setInterval(() => {
+      pulse('web-heartbeat', false).then(result => {
+        const code = result.code
+        if (code === 'kicked' || code === 'device' || code === 'disabled'
+          || code === 'expired' || code === 'nologin') {
+          // pulse 只给状态码，拉一次完整 /api/gate 拿账号/保留天数/文案并驱动遮挡
+          void ensureGate({ force: true })
+        } else if (!code) {
+          if (result.limits) setLimits(result.limits)
+          setLinePicker(result.lp === 1)
+          // pulse 正常但本地还挡着（例如另一台掉线后服务端恢复）：立刻复核撤遮挡
+          if (gateStateRef.current !== 'ok') void ensureGate({ force: true })
+        }
+      }).catch(() => { /* 心跳失败不打扰用户 */ })
+    }, 60 * 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const login = useCallback(async (user: string, pass: string, code?: string): Promise<GateResult> => {
+    try { await apiLogin(user, pass, code) } catch (cause) {
+      throw cause instanceof AccountError ? cause : new AccountError('登录失败，稍后再试', 0)
+    }
+    // 登录成功后立刻复核 gate；ok 才允许撤遮挡（由 gateState 驱动）。
+    return ensureGate({ force: true })
+  }, [])
+
+  const register = useCallback(async (user: string, pass: string): Promise<GateResult> => {
+    try { await apiRegister(user, pass) } catch (cause) {
+      throw cause instanceof AccountError ? cause : new AccountError('注册失败，稍后再试', 0)
+    }
+    return ensureGate({ force: true })
+  }, [])
+
+  const openPanel = useCallback((next: Exclude<GatePanelKind, ''>) => setPanel(next), [])
+  const closePanel = useCallback(() => setPanel(''), [])
+
   return <AuthContext.Provider value={{
-    ready, account, blocked, message, limits, linePicker,
-    login: async (user: string, pass: string, code?: string) => {
-      try { await apiLogin(user, pass, code) } catch (cause) {
-        throw cause instanceof AccountError ? cause : new AccountError('登录失败，稍后再试', 0)
-      }
-      await afterAuth()
-    },
-    register: async (user, pass) => {
-      try { await apiRegister(user, pass) } catch (cause) {
-        throw cause instanceof AccountError ? cause : new AccountError('注册失败，稍后再试', 0)
-      }
-      await afterAuth()
-    },
+    ready, account, gateState, message, limits, linePicker,
+    panel, openPanel, closePanel,
+    login, register,
     changePassword: async pass => { setAccount(await changePassword(pass)) },
-    signOut: () => { apiLogout(); setAccount(null); setBlocked('nologin'); setMessage('已退出登录') },
-    refresh: () => setTick(value => value + 1),
+    signOut: () => {
+      apiLogout()
+      setAccount(null)
+      setLimits(undefined)
+      setLinePicker(false)
+      setPanel('')
+      // 同步落 nologin 遮挡，再用 /api/gate 复核，避免退出瞬间闪回内容。
+      reportGateResult({ ok: false, code: 'nologin', msg: '已退出登录', account: null })
+      void ensureGate({ force: true })
+    },
+    refresh: () => { void ensureGate({ force: true }); setTick(value => value + 1) },
   }}>{children}</AuthContext.Provider>
 }
 
-/* 整屏遮挡：和 TV 的 gateAccount() 一致，四种理由给不同话术 */
-export function AuthCover() {
+/* ---------------- 遮挡之上的浮层：登录 / 会员卡（z 序高于 AuthCover） ---------------- */
+
+function GateLoginForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const auth = useAuth()
-  const [mode, setMode] = useState<'login' | ''>('')
+  const notify = useNotify()
+  const [mode, setMode] = useState<'login' | 'register'>('login')
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
 
-  const copy = (() => {
-    if (auth.blocked === 'expired') {
-      const keep = auth.account?.keepDays ?? 7
-      const left = auth.account?.keepLeftDays
-      const keepText = left != null && left > 0 ? `收藏和历史还保留 ${left} 天，续费后原样回来。` : `收藏和历史到期后保留 ${keep} 天，别拖太久。`
-      return { title: '会员已到期', desc: `续费后就能继续看了。${keepText}卡密可以找客服要，也可以在「我的」里兑换。` }
-    }
-    if (auth.blocked === 'disabled') return { title: '这个账号已停用', desc: auth.message || '如需恢复，请联系客服。' }
-    if (auth.blocked === 'kicked') return { title: '账号已在另一台设备登录', desc: auth.message || '这个账号刚在另一台设备登录，这台被顶掉了。想在这台继续看，点「重新登录」就行。' }
-    if (auth.blocked === 'device') return { title: '这台设备不能播放', desc: auth.message || '登录设备数已满，可以在「我的」里解绑不用的设备，或者联系客服。' }
-    if (auth.blocked === 'offline') return { title: '网络连不上', desc: '这台设备还没连上服务器。换个网络（比如手机热点）再点重试；一直不行就联系客服。' }
-    return { title: '账号还没就绪', desc: '这台设备会自动生成账号，稍等一下再试；也可以输入已有账号的密码登录。' }
-  })()
-  // 永久卡没有「升级」这回事，被顶号时只留「重新登录 / 找客服」
-  const canUpgrade = !auth.account?.permanent
+  useEffect(() => {
+    setMode('login'); setError(''); setPass(''); setCode(''); setUser('')
+  }, [auth.panel])
 
-  const submit = async () => {
+  const submit = async (registering: boolean) => {
     setError('')
     setPending(true)
     try {
-      await auth.login(user.trim(), pass, code.trim())
-      setMode('')
-      setPass('')
-      setCode('')
+      if (registering) await auth.register(user.trim(), pass)
+      else await auth.login(user.trim(), pass, code.trim())
+      // 登录接口成功：先关浮层，gate 已在 login/register 内复核；ok 才撤遮挡，
+      // 若仍是 device/kicked，遮挡或账号页设备卡会按新状态继续展示。
+      onDone()
+      notify('已在这台登录，另一台将掉线')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '操作失败，稍后再试')
-    } finally { setPending(false) }
+    } finally {
+      setPending(false)
+    }
   }
 
-  return <div className="auth-cover" role="dialog" aria-modal="true">
+  return <>
+    <label className="auth-cover__field"><span>账号</span>
+      <AccountField value={user} onChange={setUser} autoFocus /></label>
+    <label className="auth-cover__field"><span>密码</span>
+      <input type="password" value={pass} autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+        onChange={event => setPass(event.target.value)} placeholder="默认 123456，改过就填新密码" /></label>
+    {mode === 'login' && <label className="auth-cover__field"><span>登录码（只有第一次在这台设备登录才要）</span>
+      <input inputMode="numeric" value={code} onChange={event => setCode(event.target.value)} placeholder="6 位数字，没要就留空" /></label>}
+    {mode === 'login' && <p className="auth-cover__hint">前面的「星幕」是固定的，不用自己打；老的 6 位纯数字号直接填数字。要登录码时：在已经登录的那台设备（比如电视）上打开「我的 → 我的账号 → 换个设备登录 → 生成登录码」，拿到 6 位数字填上面的框，5 分钟内有效、只能用一次。</p>}
+    {error && <p className="auth-cover__error" role="alert">{error}</p>}
+    <div className="auth-cover__row">
+      <button type="button" className="btn btn--ghost" onClick={onCancel}>返回</button>
+      <button type="button" className="btn btn--primary" disabled={pending || !user.trim() || pass.length < 6}
+        onClick={() => void submit(mode === 'register')}>{pending ? '处理中…' : mode === 'login' ? '登录' : '注册并登录'}</button>
+    </div>
+    <button type="button" className="me-link gate-layer__switch"
+      onClick={() => { setMode(current => current === 'login' ? 'register' : 'login'); setError('') }}>
+      {mode === 'login' ? '没有账号？注册一个' : '已有账号？返回登录'}
+    </button>
+  </>
+}
+
+/** 全局浮层宿主：遮挡内换面板 + 账号页设备卡唤起，都走这里。 */
+export function GatePanelLayer() {
+  const auth = useAuth()
+  const open = auth.panel !== ''
+  // 浮层打开时返回键先关浮层（后注册的 handler 先执行），不穿透到遮挡。
+  useBackHandler(open, () => auth.closePanel())
+  if (!auth.panel) return null
+  return createPortal(
+    <div className="gate-layer" role="dialog" aria-modal="true"
+      aria-label={auth.panel === 'member' ? '开通 / 升级 SVIP' : '登录账号'}>
+      <div className="gate-layer__card">
+        <header className="gate-layer__head">
+          <b>{auth.panel === 'member' ? '开通 / 升级 SVIP' : '登录账号'}</b>
+          <button type="button" className="icon-btn" aria-label="关闭" onClick={auth.closePanel}><Icon name="close" size="sm" /></button>
+        </header>
+        {auth.panel === 'member'
+          ? <MemberPanel onClose={auth.closePanel} onDone={() => { auth.closePanel(); void ensureGate({ force: true }) }} />
+          : <GateLoginForm onDone={auth.closePanel} onCancel={auth.closePanel} />}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/* ---------------- 整屏遮挡：六态话术 + 常驻主按钮 ---------------- */
+
+export function AuthCover() {
+  const auth = useAuth()
+  const support = useSupport()
+  const primaryRef = useRef<HTMLButtonElement>(null)
+  const state = auth.gateState
+  const copy = gateCopy(state, auth.account)
+  // 永久卡：kicked 遮挡不显示「升级会员」
+  const canUpgrade = !auth.account?.permanent
+
+  // 主按钮默认焦点；gateState 切换（如 kicked → device）后重新聚焦。
+  useLayoutEffect(() => {
+    if (auth.panel) return
+    const timer = setTimeout(() => primaryRef.current?.focus(), 60)
+    return () => clearTimeout(timer)
+  }, [state, auth.panel])
+
+  // 遮挡不可被返回键 / 取消 / 点击外部关掉；出口只有按钮。
+  useBackHandler(true, () => { /* 吞掉返回键 */ })
+
+  const primary = (() => {
+    if (state === 'kicked' || state === 'device') {
+      // 「重新登录」无条件渲染：不依赖 permanent、不依赖次按钮、不被 z 序吞掉。
+      return <button ref={primaryRef} type="button" className="btn btn--primary"
+        onClick={() => auth.openPanel('login')}>重新登录</button>
+    }
+    if (state === 'expired') {
+      return <button ref={primaryRef} type="button" className="btn btn--primary"
+        onClick={() => auth.openPanel('member')}>续费 / 升级</button>
+    }
+    if (state === 'nologin') {
+      return <button ref={primaryRef} type="button" className="btn btn--primary"
+        onClick={() => auth.openPanel('login')}>登录 / 注册</button>
+    }
+    if (state === 'offline') {
+      return <button ref={primaryRef} type="button" className="btn btn--primary"
+        onClick={() => auth.refresh()}>重试</button>
+    }
+    return null
+  })()
+
+  const secondary = (() => {
+    if (state === 'kicked' && canUpgrade) {
+      return <button type="button" className="btn btn--ghost"
+        onClick={() => auth.openPanel('member')}>升级会员</button>
+    }
+    return null
+  })()
+
+  return <div className="auth-cover" role="dialog" aria-modal="true" aria-labelledby="auth-cover-title"
+    inert={auth.panel ? true : undefined}>
     <div className="auth-cover__card">
       <div className="auth-cover__brand"><StarMark className="auth-cover__mark" /><span>{t.app.name}</span></div>
-      <h2 className="auth-cover__title">{mode ? '登录账号' : copy.title}</h2>
-      {!mode && <p className="auth-cover__desc">{copy.desc}</p>}
-      {mode
-        ? <>
-          <label className="auth-cover__field"><span>账号</span>
-            <AccountField value={user} onChange={setUser} autoFocus /></label>
-          <p className="auth-cover__hint">前面的「星幕」是固定的，不用自己打；老的 6 位纯数字号直接填数字。</p>
-          <label className="auth-cover__field"><span>密码</span>
-            <input type="password" value={pass} onChange={event => setPass(event.target.value)} placeholder="默认 123456，改过就填新密码" /></label>
-          <label className="auth-cover__field"><span>登录码（只有第一次在这台设备登录才要）</span>
-            <input inputMode="numeric" value={code} onChange={event => setCode(event.target.value)} placeholder="6 位数字，没要就留空" /></label>
-          <p className="auth-cover__hint">要登录码时：在已经登录的那台设备（比如电视）上打开「我的 → 我的账号 → 换个设备登录 → 生成登录码」，拿到 6 位数字填上面的框，5 分钟内有效、只能用一次。</p>
-          {error && <p className="auth-cover__error">{error}</p>}
-          <div className="auth-cover__row">
-            <button className="btn btn--ghost" onClick={() => { setMode(''); setError('') }}>返回</button>
-            <button className="btn" disabled={pending || !user.trim() || pass.length < 6} onClick={submit}>{pending ? '处理中…' : '登录'}</button>
-          </div>
-        </>
-        : <div className="auth-cover__row">
-          {auth.blocked === 'kicked' || auth.blocked === 'device'
-            ? <button className="btn" onClick={() => { setMode('login'); setError('') }}>重新登录</button>
-            : <button className="btn" onClick={() => auth.refresh()}>重试</button>}
-          {auth.blocked !== 'offline' && (auth.blocked === 'kicked' || auth.blocked === 'device'
-            ? (canUpgrade ? <button className="btn btn--ghost" onClick={() => { location.hash = '#/me' }}>升级会员</button> : null)
-            : <button className="btn btn--ghost" onClick={() => { setMode('login'); setError('') }}>用账号登录</button>)}
-        </div>}
+      <h2 id="auth-cover-title" className="auth-cover__title">{copy.title}</h2>
+      <p className="auth-cover__desc">{copy.desc}</p>
+
+      {state === 'disabled' ? (
+        <div className="auth-cover__kefu">
+          {support?.qr
+            ? <img className="auth-cover__qr" src={support.qr} alt="客服二维码" />
+            : <div className="auth-cover__qr auth-cover__qr--empty">客服二维码</div>}
+          <p className="auth-cover__kefu-name">
+            请联系客服{support?.name ? `「${support.name}」` : '「小星」'}
+          </p>
+          {support && <p className="auth-cover__kefu-tip">{support.type === 'wx' ? '微信扫一扫加客服' : '微信扫码关注公众号'}</p>}
+        </div>
+      ) : (
+        <div className="auth-cover__row">
+          {primary}
+          {secondary}
+        </div>
+      )}
     </div>
+  </div>
+}
+
+/** 「我的」页顶部的轻提示条：账号页（我的）不挂整屏遮挡，但要让被顶状态可见可操作。
+ *  /me/account 的设备卡已有专门的被顶区块，这里不重复显示。 */
+export function GateNotice() {
+  const auth = useAuth()
+  const route = useRoute()
+  if (route.path === '/me/account') return null
+  if (auth.gateState === 'ok') return null
+  const copy = gateCopy(auth.gateState, auth.account)
+  const kick = auth.gateState === 'kicked' || auth.gateState === 'device'
+  return <div className={`gate-notice gate-notice--${auth.gateState}`} role="alert">
+    <div className="gate-notice__text">
+      <b>{auth.gateState === 'kicked' ? '这台设备已被顶，需重新登录' : copy.title}</b>
+      <p>{auth.gateState === 'kicked' ? '账号刚在另一台设备登录，点右侧按钮重新登录即可拿回这台。' : copy.desc}</p>
+    </div>
+    {kick && <button type="button" className="me-btn gate-notice__btn" onClick={() => auth.openPanel('login')}>重新登录</button>}
+    {auth.gateState === 'expired'
+      && <button type="button" className="me-btn gate-notice__btn" onClick={() => auth.openPanel('member')}>续费 / 升级</button>}
   </div>
 }
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const auth = useAuth()
+  const route = useRoute()
   // 启动页：和 TV 一样约 1.2 秒；鉴权比这快就等满，比这慢就等鉴权回来，再淡出
   const [minDone, setMinDone] = useState(false)
   const [gone, setGone] = useState(false)
@@ -221,6 +412,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer)
   }, [leaving])
   if (!gone) return <Splash leaving={leaving} />
-  if (auth.blocked) return <AuthCover />
-  return <>{children}</>
+  // 账号页（我的）不挡整屏：设备卡 / 提示条自己承载被顶状态与重新登录入口。
+  const onAccountPage = route.path.startsWith('/me')
+  const blocked = auth.gateState !== 'ok'
+  return <>
+    {blocked && !onAccountPage && <AuthCover />}
+    {children}
+    <GatePanelLayer />
+  </>
 }

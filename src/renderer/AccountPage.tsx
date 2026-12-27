@@ -2,11 +2,12 @@
 // TV 是横屏三小卡+整宽订单；手机竖屏改成「账号整宽 → 设备·安全两列 → 订单整宽」，内容一致。
 import { useEffect, useState } from 'react'
 import { back, go } from './router'
-import { Icon } from './components'
+import { dataAttr, Icon } from './components'
 import { changePassword, daysLeftText, expireText, listOrders, requestLoginCode, useAccount, type Order } from './account'
 import { useConfirm, useUser } from './state'
 import { useDeviceLayout } from './device'
 import { AccountName } from './brand/AccountName'
+import { useAuth } from './AuthGate'
 
 function fmtTime(at?: number): string {
   if (!at) return '—'
@@ -23,10 +24,12 @@ function deviceLabel(platform: string): string {
 
 export function AccountPage() {
   const account = useAccount()
+  const auth = useAuth()
   const current = account.account
   const { state } = useUser()
   const confirm = useConfirm()
   const formFactor = useDeviceLayout(window.panda?.app.platform ?? 'win32')
+  const deviceKicked = auth.gateState === 'kicked' || auth.gateState === 'device'
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [ordersError, setOrdersError] = useState('')
   const [next, setNext] = useState('')
@@ -114,13 +117,26 @@ export function AccountPage() {
     <div className="acc-pair">
       <section className="acc-card">
         <div className="acc-card__head"><b>设备</b><span className="acc-card__sub">席位 {seats} 台</span></div>
-        <div className="acc-device">
-          <span className="acc-device__dot" aria-hidden="true" />
+        <div className="acc-device" data-kicked={dataAttr(deviceKicked)}>
+          <span className={`acc-device__dot${deviceKicked ? ' acc-device__dot--off' : ''}`} aria-hidden="true" />
           <div>
             <b>本机 · {deviceLabel(platform)}</b>
             <p className="acc-line">设备尾号 <span className="acc-mono">{deviceTail}</span></p>
           </div>
         </div>
+        {deviceKicked && <div className="acc-device__kick" role="alert">
+          <div>
+            <b>{auth.gateState === 'kicked'
+              ? '这台设备已被顶，需重新登录'
+              : '这台设备已绑定其它账号，需重新登录'}</b>
+            <p className="acc-line">
+              {auth.gateState === 'kicked'
+                ? '账号刚在另一台设备登录，点「重新登录」拿回这台；另一台会掉线。'
+                : '一个设备只能绑一个账号，要换号请重新登录（需登录码）。'}
+            </p>
+          </div>
+          <button type="button" className="me-btn acc-device__relogin" onClick={() => auth.openPanel('login')}>重新登录</button>
+        </div>}
         <p className="acc-line acc-hint">同一张卡可登录 {seats} 台，同时在播也是 {seats} 路；换设备直接登就行，会自动顶掉最久没用的那台。</p>
       </section>
 
