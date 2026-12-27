@@ -14,10 +14,6 @@ on:
   # （2026-12-25 关掉，本月额度已见底）
 
 # 同一分支只保留最新一次：避免手动连点两次时互相抢槽位
-concurrency:
-  group: ios-unsigned-ipa-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     # arm64 的 macos-15 长期容量告急（"not acquired by Runner of type hosted"），
