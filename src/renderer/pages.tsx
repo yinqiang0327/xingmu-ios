@@ -454,7 +454,10 @@ function ChannelResults({ type, types, lanes, query, cacheKey }: { type: MediaTy
   return <PagedGrid key={cacheKey} cacheKey={cacheKey} load={load} empty={<button className="btn" onClick={() => go(`/channel/${type}`, { replace: true })}>{t.action.clearFilters}</button>} />
 }
 
-function readChannelQuery(params: URLSearchParams): ChannelQuery {
+function readChannelQuery(params: URLSearchParams, fallback?: ChannelQuery): ChannelQuery {
+  // 链接里明确带了条件就用链接；没带就用上次记住的条件（和 TV 的「记住筛选」对齐）
+  const explicit = params.has('sort') || params.has('genre') || params.has('region') || params.has('year')
+  if (!explicit && fallback) return fallback
   const sort = params.get('sort')
   return {
     sort: sort === 'new' || sort === 'score' ? sort : 'hot',
@@ -462,6 +465,24 @@ function readChannelQuery(params: URLSearchParams): ChannelQuery {
     region: params.get('region') || undefined,
     year: params.get('year') || undefined,
   }
+}
+
+/** 上次在这个板块用过的筛选：重启 App 回来还是同一套条件。 */
+function readStoredChannelQuery(key: string): ChannelQuery | undefined {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(key) ?? 'null') as Partial<ChannelQuery> | null
+    if (!value || typeof value !== 'object') return undefined
+    return {
+      sort: value.sort === 'new' || value.sort === 'score' ? value.sort : 'hot',
+      genre: typeof value.genre === 'string' ? value.genre : undefined,
+      region: typeof value.region === 'string' ? value.region : undefined,
+      year: typeof value.year === 'string' ? value.year : undefined,
+    }
+  } catch { return undefined }
+}
+
+function saveStoredChannelQuery(key: string, query: ChannelQuery) {
+  try { window.localStorage.setItem(key, JSON.stringify(query)) } catch { /* 隐私模式写不进去，不影响本次使用 */ }
 }
 
 function channelQuerySearch(query: ChannelQuery) {
@@ -477,13 +498,15 @@ export function ChannelPage({ type, board, params }: { type: MediaType; board?: 
     : view
   const formFactor = useDeviceLayout(window.panda?.app.platform ?? 'win32')
   const paramsKey = params.toString()
-  const [query, setQuery] = useState<ChannelQuery>(() => readChannelQuery(params))
+  const filterStoreKey = `xingmu.channelFilters.${board?.key ?? type}`
+  const [query, setQuery] = useState<ChannelQuery>(() => readChannelQuery(params, readStoredChannelQuery(filterStoreKey)))
   useEffect(() => {
-    setQuery(readChannelQuery(new URLSearchParams(paramsKey)))
-  }, [paramsKey, type])
+    setQuery(readChannelQuery(new URLSearchParams(paramsKey), readStoredChannelQuery(filterStoreKey)))
+  }, [paramsKey, type, filterStoreKey])
   const change = (patch: Partial<ChannelQuery>) => {
     const next = { ...query, ...patch }
     setQuery(next)
+    saveStoredChannelQuery(filterStoreKey, next)
     const search = channelQuerySearch(next)
     go(`/channel/${type}${search ? `?${search}` : ''}`, { replace: true })
   }

@@ -14,13 +14,17 @@ export function hotQueries(raw: unknown, board: 'movie' | 'teleplay'): HotQuery[
   const root = row(raw), data = row(root.data)
   if (root.success !== true || !Array.isArray(data.cards)) throw new DataError('INVALID_RESPONSE', 'Invalid hot-search response')
   const entries = list(data.cards).flatMap(card => row(card).component === 'tabImgInfoList' ? list(row(card).content).flatMap(group => list(row(group).content)) : [])
+  // 结构正常的条目数：只要有，就说明接口没问题；「全被榜单条件过滤掉」只是空榜，不是坏数据
+  let verified = 0
   const result = entries.flatMap(entry => {
     const value = row(entry), heat = row(value.hotScore)
     const title = text(value.title), score = positive(heat.value)
-    if (value.Sa !== 'fyb_' + board || !title || title.length > 100 || !score || heat.desc !== '热搜指数') return []
+    if (!title || title.length > 100 || !score || heat.desc !== '热搜指数') return []
+    verified++
+    if (value.Sa !== 'fyb_' + board) return []
     return [{ title, score }]
   })
-  if (!result.length) throw new DataError('INVALID_RESPONSE', 'No verified movie search queries')
+  if (!verified) throw new DataError('INVALID_RESPONSE', 'Invalid hot-search entries')
   return result
 }
 export function combineHotQueries(boards: HotQuery[][]): string[] {

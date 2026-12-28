@@ -274,6 +274,17 @@ function PlayerMedia({
   const prepared = useRef<number | undefined>(undefined)
   const started = useRef(false)
   const savingAt = useRef(0)
+  // 历史记录里的 at 记的是「看到这个进度的时刻」，不是「保存这一刻」：
+  // 暂停久了再退出，不能拿更旧的进度去覆盖另一台设备上更新的进度。
+  const progressAt = useRef(0)
+  const progressPos = useRef(-1)
+  const observeProgress = (position: number) => {
+    if (!Number.isFinite(position)) return
+    if (progressPos.current < 0 || Math.abs(position - progressPos.current) >= 0.5) {
+      progressPos.current = position
+      progressAt.current = Date.now()
+    }
+  }
   const switchEvents = useRef<SwitchEvent[]>([])
   const bufferSamples = useRef<BufferSample[]>([])
   const detachMedia = useRef<(() => void) | undefined>(undefined)
@@ -547,10 +558,13 @@ function PlayerMedia({
   const save = async (v = video.current, positionOverride?: number) => {
     if (!v || !started.current) return
     const current = latest.current
-    const entry = playbackHistory(item.id, current.episode, dlnaPosition.current ?? positionOverride ?? v.currentTime, v.duration, nextEpisode(current.item, current.episode), Date.now(), current.item.episodeKeys)
+    const position = dlnaPosition.current ?? positionOverride ?? v.currentTime
+    // 位置和观测时刻对得上就用观测时刻；对不上（刚跳转/刚起播）才用现在
+    const at = progressAt.current > 0 && Math.abs(position - progressPos.current) <= 2 ? progressAt.current : Date.now()
+    const entry = playbackHistory(item.id, current.episode, position, v.duration, nextEpisode(current.item, current.episode), at, current.item.episodeKeys)
     if (!entry) return
     if (episodeKey && entry.episode === current.episode) entry.episodeKey = episodeKey
-    savingAt.current = Date.now()
+    savingAt.current = performance.now()
     try { await dispatch({ type: 'history:record', entry }) }
     catch (error) { if (mounted.current) notify(errorText(error)) }
   }
@@ -598,6 +612,7 @@ function PlayerMedia({
     const media = installed.current
     if (media) { media.targetPosition = position; media.positionTries = 0 }
     v.currentTime = position
+    observeProgress(position)
     const offset = media && media.source !== activeSource.current ? media.offset : 0
     retryPosition.current = Math.max(0, position - offset)
     setTime(value => ({ ...value, position }))
@@ -1322,6 +1337,7 @@ function PlayerMedia({
         if (waitingAt !== undefined && sourceStarted && !v.paused && !v.seeking &&
           v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && v.currentTime > waitingAt + 0.05) finishBuffering()
         refresh()
+        observeProgress(v.currentTime)
         const current = latest.current
         // The next episode's source is chosen before this one ends, so it starts without a wait.
         const following = nextEpisode(current.item, current.episode)
@@ -1342,7 +1358,7 @@ function PlayerMedia({
           media.positionTries = 0
           v.currentTime = end
         }
-        if (started.current && Date.now() - savingAt.current >= HISTORY_SAVE_SECONDS * 1000) { captureFrame(v); void save() }
+        if (started.current && performance.now() - savingAt.current >= HISTORY_SAVE_SECONDS * 1000) { captureFrame(v); void save() }
         const outro = marks.outro ?? source.outro
         if (!v.paused && !v.seeking && current.settings.skipIntro && outro !== undefined && v.currentTime >= outro && v.currentTime < v.duration) {
           if (current.settings.autoNext && !current.cancelled && following !== undefined) advanceEpisode(false)
@@ -1774,7 +1790,7 @@ function PlayerMedia({
       {cast?.kind === 'dlna' && currentMedia && <DlnaCasting key={`${episode}:${currentMedia.url}`} bridge={cast} media={currentMedia} video={video} player={root} enabled={ready && !error} title={[item.title, episodeHeading(item, episode)].filter(Boolean).join(' · ')} notify={notify}
         onConnecting={value => { dlnaConnecting.current = value }} onStart={startCast} onPosition={value => {
           dlnaPosition.current = value
-          if (Date.now() - savingAt.current >= HISTORY_SAVE_SECONDS * 1000) void save()
+          if (performance.now() - savingAt.current >= HISTORY_SAVE_SECONDS * 1000) void save()
         }} onEnd={endCast} />}
       {cast?.kind === 'airplay' && currentMedia && <AirPlayCasting key={`${episode}:${currentMedia.url}`} bridge={cast} media={currentMedia} video={video} player={root} enabled={ready && !error && Boolean(changeAirPlayAddress.current)} notify={notify}
         position={time.position} duration={time.duration} paused={paused} failed={airPlayFailed || Boolean(error)}
