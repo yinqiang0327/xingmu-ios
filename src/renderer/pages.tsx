@@ -395,6 +395,29 @@ function PagedGrid({ load, cacheKey, empty }: { load: (cursor?: string) => Promi
   </div>
 }
 
+/** 跨板块去重：同一部片只能落在「先打开的那个板块」里。
+ * 电影板块的类目里有「动漫电影」、动漫板块也会拿到同一部片，以前两边都出，
+ * 用户就会在动漫里看到明明属于电影区的片、在电影里看到动画片。按 id 认领，先到先得。 */
+const boardOwner = new Map<string, string>()
+let boardEpoch = ''
+export function setBoardEpoch(value: string) {
+  if (value === boardEpoch) return
+  boardEpoch = value
+  boardOwner.clear()
+}
+async function withBoardClaim(boardKey: string, page: Page<MediaItem>): Promise<Page<MediaItem>> {
+  return { ...page, items: claimBoardItems(boardKey, page.items) }
+}
+function claimBoardItems(boardKey: string, items: MediaItem[]): MediaItem[] {
+  if (!boardKey) return items
+  return items.filter(item => {
+    const owner = boardOwner.get(item.id)
+    if (owner && owner !== boardKey) return false
+    boardOwner.set(item.id, boardKey)
+    return true
+  })
+}
+
 /** 多类型板块（动漫=anime+movie、微短剧=不过滤）照 TV 的做法：各类各取一页，交错合并去重 */
 async function mergeChannel(types: MediaType[], query: ChannelQuery): Promise<Page<MediaItem>> {
   const pages = await Promise.allSettled(types.map(entry => window.panda.data.channel(entry, query)))
@@ -420,11 +443,13 @@ function ChannelResults({ type, types, lanes, query, cacheKey }: { type: MediaTy
   const queryKey = JSON.stringify(query)
   const lanesKey = lanes && lanes.length ? JSON.stringify(lanes) : ''
   const mixKey = !lanesKey && types && types.length > 1 ? types.join(',') : ''
-  const load = useCallback((cursor?: string) => {
+  // 换筛选条件就重新认领；同一套筛选下跨板块共享一份认领表，保证一部片只出现在一个板块
+  setBoardEpoch(queryKey)
+  const load = useCallback(async (cursor?: string) => {
     // 板块在后台配了 lanes：和 TV 一样按 lane 取数，不再按类型混排（少儿/微短剧就是这么乱的）
-    if (lanesKey) return window.panda.data.channel(type, { ...query, lanes }, cursor)
+    if (lanesKey) return withBoardClaim(type, await window.panda.data.channel(type, { ...query, lanes }, cursor))
     if (mixKey) return cursor ? Promise.resolve({ items: [], next: null }) : mergeChannel(mixKey.split(',') as MediaType[], query)
-    return window.panda.data.channel(type, query, cursor)
+    return withBoardClaim(type, await window.panda.data.channel(type, query, cursor))
   }, [type, queryKey, mixKey, lanesKey])
   return <PagedGrid key={cacheKey} cacheKey={cacheKey} load={load} empty={<button className="btn" onClick={() => go(`/channel/${type}`, { replace: true })}>{t.action.clearFilters}</button>} />
 }
