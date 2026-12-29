@@ -11,6 +11,9 @@ export function apiBase(): string {
 const BASE = apiBase()
 const TOKEN_KEY = 'xingmu.account.token'
 const DEVICE_KEY = 'xingmu.account.device'
+/** 这台设备上一次「登录成功」的时间（密码登录 / 注册 / 免密登录都算）。
+ *  服务端只拿它跟 passChangedAt 比：密码改过之后，旧的时间戳就换不回账号了。 */
+const AUTH_AT_KEY = 'xingmu.account.authAt'
 
 // 会员卡：后台四张卡（免费 / 月 / 年 / 永久），席位一个数字同时管设备数与同时播放数
 export interface Card {
@@ -86,6 +89,80 @@ function readDevice(): string {
 
 export const deviceCode = readDevice()
 
+/** 上次登录成功时间（毫秒）；没有记录按 0 算 */
+export function savedAuthAt(): number {
+  try { return Number(localStorage.getItem(AUTH_AT_KEY) || 0) || 0 } catch { return 0 }
+}
+
+export function saveAuthAt(at = Date.now()) {
+  try { localStorage.setItem(AUTH_AT_KEY, String(at)) } catch { /* ignore */ }
+}
+
+/** 设备名：统一「端-品牌 型号」，后台设备列表与「我的账号」设备卡都用它。
+ *  优先级：壳层注入的 XMDevice 标记 → 壳层注入的 deviceModel → UA 推断。 */
+const BRAND_CN: [RegExp, string][] = [
+  [/^mi\b|^xiaomi|^redmi|^poco|^mi_/i, '小米'],
+  [/^huawei|^noh-|^aln-|^ele-|^ana-|^bkl-|^lya-|^tas-|^mrk-/i, '华为'],
+  [/^honor|^bvl-|^any-|^fcp-|^pgx-/i, '荣耀'],
+  [/^oppo|^pe[bd]m|^pky|^pg[ae]m|^pf[tv]/i, 'OPPO'],
+  [/^vivo|^v[0-9]+[a-z]/i, 'vivo'],
+  [/^oneplus|^le[0-9]/i, '一加'],
+  [/^meizu|^m[0-9]+/i, '魅族'],
+  [/^samsung|^sm-/i, '三星'],
+  [/^tcl|^雷鸟|^ffalcon|^thunderbird/i, 'TCL'],
+  [/^skyworth|^创维|^coocaa|^酷开/i, '创维'],
+  [/^hisense|^海信|^vidda/i, '海信'],
+  [/^sony|^kd-/i, '索尼'],
+  [/^philips|^飞利浦/i, '飞利浦'],
+  [/^changhong|^长虹/i, '长虹'],
+  [/^konka|^康佳/i, '康佳'],
+  [/^lenovo|^联想|^tb-/i, '联想'],
+]
+
+function brandOf(model: string): string {
+  const text = String(model || '').trim()
+  for (const [re, name] of BRAND_CN) if (re.test(text)) return name
+  // UA 里的型号串常带厂商前缀，取第一段英文/数字当兜底品牌
+  return ''
+}
+
+function uaOf(): string {
+  try { return (navigator.userAgent || '') } catch { return '' }
+}
+
+/** 网页/手机/桌面共用的设备名。壳层可以用 UA 里的 XMDevice/<编码> 或注入 __PANDA_NATIVE__.deviceModel 覆盖。 */
+export function deviceModel(): string {
+  const native = (window as unknown as { __PANDA_NATIVE__?: { deviceModel?: string } }).__PANDA_NATIVE__
+  const injected = String(native?.deviceModel || '').trim()
+  if (injected) return injected.slice(0, 40)
+  const ua = uaOf()
+  const tagged = ua.match(/XMDevice\/(\S+)/)
+  if (tagged) {
+    try { return decodeURIComponent(tagged[1]).slice(0, 40) } catch { /* ignore */ }
+  }
+  if (/harmonyos|openharmony|hongmeng/i.test(ua)) {
+    const model = ua.match(/;\s*([^;)]+?)(?:\s+Build|\))/)?.[1]?.trim() || ''
+    return ('鸿蒙-华为 ' + model).trim().slice(0, 40)
+  }
+  if (/iphone/i.test(ua)) {
+    const ver = ua.match(/iPhone OS (\d+)/)?.[1]
+    return ('iOS-iPhone ' + (ver ? '系统' + ver : '')).trim().slice(0, 40)
+  }
+  if (/ipad/i.test(ua)) {
+    const ver = ua.match(/OS (\d+)/)?.[1]
+    return ('iOS-iPad ' + (ver ? '系统' + ver : '')).trim().slice(0, 40)
+  }
+  if (/android/i.test(ua)) {
+    const model = (ua.match(/;\s*([^;)]+?)(?:\s+Build|\))/)?.[1] || '').trim()
+    const brand = brandOf(model)
+    return ('安卓-' + brand + ' ' + model).trim().replace(/\s+/g, ' ').slice(0, 40)
+  }
+  if (/windows/i.test(ua)) return '电脑-Windows'
+  if (/macintosh|mac os x/i.test(ua)) return '电脑-Mac'
+  if (/linux/i.test(ua)) return '电脑-Linux'
+  return '电脑-网页'
+}
+
 export function savedToken(): string {
   try { return localStorage.getItem(TOKEN_KEY) ?? '' } catch { return '' }
 }
@@ -119,9 +196,22 @@ export interface KickedInfo { deviceId: string; model: string; tail: string }
 export async function login(user: string, pass: string, code = ''): Promise<{ token: string; account: Account; kicked?: KickedInfo | null }> {
   const body = await call<{ token: string; account: Account; kicked?: KickedInfo | null }>('/api/login', {
     method: 'POST',
-    body: JSON.stringify({ user, pass, code, deviceId: deviceCode, model: 'web' }),
+    body: JSON.stringify({ user, pass, code, deviceId: deviceCode, model: deviceModel() }),
   })
   saveToken(body.token)
+  saveAuthAt()
+  return body
+}
+
+/** 免密顶号：被顶的设备点「重新登录」走这里，不再让人输账号密码。
+ *  只有密码在这台设备上次登录之后被改过，服务端才回 need='password'，届时改弹密码表单。 */
+export async function reclaim(): Promise<{ token: string; account: Account; kicked?: KickedInfo | null }> {
+  const body = await call<{ token: string; account: Account; kicked?: KickedInfo | null }>('/api/reclaim', {
+    method: 'POST',
+    body: JSON.stringify({ token: savedToken(), deviceId: deviceCode, model: deviceModel(), authAt: savedAuthAt() }),
+  })
+  if (body.token) saveToken(body.token)
+  saveAuthAt()
   return body
 }
 
@@ -144,7 +234,7 @@ export async function activate(code: string): Promise<Account> {
   const token = savedToken()
   await call('/api/activate', {
     method: 'POST',
-    body: JSON.stringify({ code, deviceId: deviceCode, model: 'web', token }),
+    body: JSON.stringify({ code, deviceId: deviceCode, model: deviceModel(), token }),
   })
   return fetchMe(token)
 }
@@ -169,7 +259,7 @@ export async function createOrder(plan: string): Promise<{ order: Order; repeat?
   // 带上设备码：审批通过后服务端凭它把设备绑回账号，端上重开即可免密恢复登录态
   const body = await call<{ order: Order; repeat?: boolean }>('/api/order', {
     method: 'POST',
-    body: JSON.stringify({ token: savedToken(), plan, deviceId: deviceCode, model: 'web' }),
+    body: JSON.stringify({ token: savedToken(), plan, deviceId: deviceCode, model: deviceModel() }),
   })
   return body
 }
@@ -185,18 +275,18 @@ export async function listOrders(): Promise<Order[]> {
 export async function autoBind(): Promise<{ token: string; account: Account; password?: string; created?: boolean }> {
   const body = await call<{ token: string; account: Account; password?: string; created?: boolean }>('/api/auto', {
     method: 'POST',
-    body: JSON.stringify({ deviceId: deviceCode, model: 'web', bind: 1 }),
+    body: JSON.stringify({ deviceId: deviceCode, model: deviceModel(), bind: 1 }),
   })
-  if (body.token) saveToken(body.token)
+  if (body.token) { saveToken(body.token); saveAuthAt() }
   return body
 }
 
 export async function register(user: string, pass: string): Promise<{ token: string; account: Account }> {
   const body = await call<{ token: string; account: Account }>('/api/register', {
     method: 'POST',
-    body: JSON.stringify({ user, pass, deviceId: deviceCode, model: 'web' }),
+    body: JSON.stringify({ user, pass, deviceId: deviceCode, model: deviceModel() }),
   })
-  if (body.token) saveToken(body.token)
+  if (body.token) { saveToken(body.token); saveAuthAt() }
   return body
 }
 
@@ -205,6 +295,8 @@ export async function changePassword(newPass: string): Promise<Account> {
     method: 'POST',
     body: JSON.stringify({ token: savedToken(), newPass }),
   })
+  // 改完密码这台设备就是最新的：把登录时间戳推到现在，自己不会因为「密码变了」被踢回登录页
+  saveAuthAt()
   return body.account
 }
 

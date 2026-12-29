@@ -7,7 +7,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AccountError, autoBind, changePassword, login as apiLogin, logout as apiLogout, pulse,
+  AccountError, autoBind, changePassword, login as apiLogin, logout as apiLogout, pulse, reclaim as apiReclaim,
   register as apiRegister, savedToken, type Account, type GateResult,
 } from './account'
 import {
@@ -40,6 +40,8 @@ export interface AuthValue {
   openPanel: (panel: Exclude<GatePanelKind, ''>) => void
   closePanel: () => void
   login: (user: string, pass: string, code?: string) => Promise<GateResult>
+  /** 被顶号后点「重新登录」：先免密顶回来，只有密码改过才弹账号密码表单 */
+  retryLogin: () => Promise<void>
   register: (user: string, pass: string) => Promise<GateResult>
   changePassword: (pass: string) => Promise<void>
   signOut: () => void | Promise<void>
@@ -223,13 +225,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return ensureGate({ force: true })
   }, [])
 
+  /** 被顶号遮挡的「重新登录」：默认免密顶回来（顶掉最久没活跃的那台），
+   *  只有服务端说密码改过（need=password）才回到账号密码表单。 */
+  const retryLogin = useCallback(async () => {
+    try {
+      const res = await apiReclaim()
+      if (res.kicked && (res.kicked.model || res.kicked.tail)) {
+        notify(`已在这台登录，${res.kicked.model || '另一台设备'}已自动退出`, undefined, 3000)
+      }
+      resetRemoteState()
+      void syncFromCloud()
+      const gate = await ensureGate({ force: true })
+      if (gate.code) notify(gate.msg || '登录没有成功，稍后再试')
+    } catch (cause) {
+      const error = cause instanceof AccountError ? cause : new AccountError('网络不通，稍后再试', 0)
+      if (error.need === 'password') {
+        notify('密码已修改，请重新输入账号密码', undefined, 3000)
+        setPanel('login')
+        return
+      }
+      notify(error.message || '登录失败，稍后再试')
+    }
+  }, [notify])
+
   const openPanel = useCallback((next: Exclude<GatePanelKind, ''>) => setPanel(next), [])
   const closePanel = useCallback(() => setPanel(''), [])
 
   return <AuthContext.Provider value={{
     ready, account, gateState, message, limits, linePicker,
     panel, openPanel, closePanel,
-    login, register,
+    login, retryLogin, register,
     changePassword: async pass => { setAccount(await changePassword(pass)) },
     signOut: async () => {
       // 退出后必须重新输账号登录（服务端会把这台设备释放掉），误点代价高 → 二次确认
@@ -351,7 +376,7 @@ export function AuthCover() {
     if (state === 'kicked' || state === 'device') {
       // 「重新登录」无条件渲染：不依赖 permanent、不依赖次按钮、不被 z 序吞掉。
       return <button ref={primaryRef} type="button" className="btn btn--primary"
-        onClick={() => auth.openPanel('login')}>重新登录</button>
+        onClick={() => void auth.retryLogin()}>重新登录</button>
     }
     if (state === 'expired') {
       return <button ref={primaryRef} type="button" className="btn btn--primary"
@@ -419,7 +444,7 @@ export function GateNotice() {
       <b>{auth.gateState === 'kicked' ? '这台设备已被顶，需重新登录' : copy.title}</b>
       <p>{auth.gateState === 'kicked' ? '账号刚在另一台设备登录，点右侧按钮重新登录即可拿回这台。' : copy.desc}</p>
     </div>
-    {kick && <button type="button" className="me-btn gate-notice__btn" onClick={() => auth.openPanel('login')}>重新登录</button>}
+    {kick && <button type="button" className="me-btn gate-notice__btn" onClick={() => void auth.retryLogin()}>重新登录</button>}
     {auth.gateState === 'expired'
       && <button type="button" className="me-btn gate-notice__btn" onClick={() => auth.openPanel('member')}>续费 / 升级</button>}
   </div>
