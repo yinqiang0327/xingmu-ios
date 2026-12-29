@@ -38,16 +38,19 @@ export const mediaTypes: MediaType[] = ['tv', 'movie', 'variety', 'anime', 'doc'
  * 自家服务端有 TMDB 官方横向剧照，裁好 1920×1080 放着，按「片名 + 年份」要一张就换掉。
  * 服务端没这张（没配 key / 查不到）就继续用豆瓣那张，不会让 banner 空着。
  */
-function HeroImage({ item }: { item: MediaItem }) {
+function HeroImage({ item, compact = false }: { item: MediaItem; compact?: boolean }) {
   const fallback = item.backdrop ?? item.poster
-  const [src, setSrc] = useState(() => cachedHero(item.title, item.year) || fallback)
+  // 手机/iOS 只用数据自带的那张横版剧照（600×337），不去要 1920×1080 的 TMDB 大图：
+  // iOS 26 给 WebContent 的内存上限很低，几张 1920 图解码出来就上 GB，轮播一换就整进程被回收。
+  const [src, setSrc] = useState(() => (compact ? fallback : cachedHero(item.title, item.year)) || fallback)
   useEffect(() => {
+    if (compact) return
     if (cachedHero(item.title, item.year)) return
     let alive = true
     void heroUrl(item.title, item.year).then(url => { if (alive && url) setSrc(url) })
     return () => { alive = false }
-  }, [item.title, item.year])
-  return <MediaImage src={src} className="hero__img" eager ambient={!item.backdrop} />
+  }, [item.title, item.year, compact])
+  return <MediaImage src={src} className="hero__img" eager ambient={!compact && !item.backdrop} />
 }
 
 function Hero({ items, phone = false, sideBoard }: { items: MediaItem[]; phone?: boolean; sideBoard?: RankBoard }) {
@@ -94,7 +97,7 @@ function Hero({ items, phone = false, sideBoard }: { items: MediaItem[]; phone?:
         if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(end.clientY - start.y)) step(dx < 0 ? 1 : -1)
       }}>
       <a className="m-hero__card" href={`#/detail/${item.id}`} aria-label={item.title}>
-        {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><HeroImage item={entry} /></div>)}
+        {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><HeroImage item={entry} compact /></div>)}
         <div className="m-hero__shade" />
         <div className="m-hero__caption" key={item.id}>
           <div className="m-hero__title">{item.title}</div>
@@ -136,7 +139,7 @@ function Hero({ items, phone = false, sideBoard }: { items: MediaItem[]; phone?:
     </div>
   }
   return <section className="hero" data-paused={dataAttr(paused)}>
-    {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><HeroImage item={entry} /></div>)}
+    {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><HeroImage item={entry} compact /></div>)}
     <div className="hero__shade" />
     <div className="hero__body" key={item.id}>
       {item.kicker && <div className="hero__kicker">{item.kicker}</div>}<h1 className="hero__title" title={item.title}>{item.title}</h1><MetaRow item={item} className="hero__meta" />

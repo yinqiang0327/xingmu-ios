@@ -220,13 +220,15 @@
 /* iOS 26（iPhone 17 这一代）WebKit 的 WebContent 内存/GPU 上限很低，大面积 blur 和
    无限循环动画最容易触发进程回收。低 GPU 档只关这些纯装饰效果，不动布局与内容。 */
 html.ios-lowgpu .splash__glow { display: none !important; }
+/* 只关毛玻璃，绝不动 animation：
+   全局把 animation-duration 压成 1ms 会把 banner 的轮播计时器（靠 animationend 推进）
+   变成「一帧走一张」，看起来就是 banner 不停刷，还会把每一张 1920 大图短时间内全解码一遍，
+   直接把 WebContent 顶到系统上限被杀。 */
 html.ios-lowgpu *,
 html.ios-lowgpu *::before,
 html.ios-lowgpu *::after {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  animation-duration: 1ms !important;
-  animation-iteration-count: 1 !important;
 }
 html.ios-lowgpu .hero__glow,
 html.ios-lowgpu .mc-stickers,
