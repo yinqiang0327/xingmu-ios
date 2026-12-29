@@ -21,6 +21,14 @@ function showBootError() {
 }
 
 async function boot() {
+  // iOS 26 的 WebKit 在 iPhone 上以很低的硬上限回收 WebContent 进程（GPU 进程也会一起挂），
+  // 启动页的大面积 blur 光晕、毛玻璃和无限动画最容易被它判定超限。先给个低 GPU 档：
+  // 只关掉模糊/光晕/循环动画这些纯装饰效果，布局和内容完全不变。
+  const native = (window as unknown as { __PANDA_NATIVE__?: { platform?: string; osVersion?: string } }).__PANDA_NATIVE__
+  const iosMajor = Number((native?.osVersion || '').split('.')[0]) || 0
+  if ((native?.platform === 'ios' || native?.platform === 'ipados') && iosMajor >= 26) {
+    document.documentElement.classList.add('ios-lowgpu')
+  }
   // WebView 66–83 reports support for gap in grid but lays flex children flush.
   const row = document.createElement('div')
   row.style.cssText = 'position:absolute;display:flex;flex-direction:column;row-gap:1px;visibility:hidden'

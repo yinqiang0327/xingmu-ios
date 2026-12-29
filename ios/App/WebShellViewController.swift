@@ -5,6 +5,9 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   private var webView: WKWebView!
   private var proxyServer: LocalProxyServer?
   private var bootErrorLabel: UILabel?
+  private var bootErrorButton: UIButton?
+  private var webConfig: WKWebViewConfiguration?
+  private var currentURL: URL?
   private var isFullscreen = false
   private let configureWebView: (WKWebViewConfiguration) -> Void
 
@@ -69,6 +72,7 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = UIColor(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 12.0 / 255.0, alpha: 1.0)
+    appendLog("App 启动")
     startServerAndLoadWebView()
   }
 
@@ -105,6 +109,7 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     config.allowsPictureInPictureMediaPlayback = true
     config.allowsAirPlayForMediaPlayback = true
     configureWebView(config)
+    self.webConfig = config
 
     let bootstrapPayload: [String: Any] = [
       "token": server.sessionSecret,
@@ -113,6 +118,7 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
       "arch": "arm64",
       "origin": server.origin,
       "deviceModel": Self.deviceLabel(),
+      "osVersion": UIDevice.current.systemVersion,
     ]
     if let jsonData = try? JSONSerialization.data(withJSONObject: bootstrapPayload),
        let jsonText = String(data: jsonData, encoding: .utf8)
@@ -139,6 +145,7 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     self.webView = wv
 
     if let url = URL(string: "\(server.origin)/index.html") {
+      currentURL = url
       wv.load(URLRequest(url: url))
     }
   }
@@ -220,9 +227,12 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   }
 
   private func showBootError(_ message: String = "星幕 启动失败") {
+    let detail = "\(message)\n\n诊断：iOS \(UIDevice.current.systemVersion) · 网页进程回收 \(totalRecoveries) 次"
     if let existing = bootErrorLabel {
-      existing.text = message
+      existing.text = detail
       view.bringSubviewToFront(existing)
+      bootErrorButton?.isHidden = false
+      if let button = bootErrorButton { view.bringSubviewToFront(button) }
       return
     }
     let label = UILabel()
@@ -231,14 +241,24 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     label.font = .systemFont(ofSize: 15)
     label.numberOfLines = 0
     label.textAlignment = .center
-    label.text = message
+    label.text = detail
     view.addSubview(label)
+
+    let button = UIButton(type: .system)
+    button.translatesAutoresizingMaskIntoConstraints = false
+    button.setTitle("重新加载", for: .normal)
+    button.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+    button.addTarget(self, action: #selector(retryLoad), for: .touchUpInside)
+    view.addSubview(button)
+    bootErrorButton = button
     bootErrorLabel = label
     NSLayoutConstraint.activate([
       label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
       label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
       label.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
       label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
+      button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      button.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 18),
     ])
   }
 
@@ -269,28 +289,85 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   /// 地址里带着 #/play/… 或 #/detail/…，重载后仍回到同一页，播放进度由历史记录续上。
   /// 只在 2 秒内重复被杀时退回提示，避免死循环。
   private var lastRecoveryAt = Date.distantPast
-  private var recoveryWindowStart = Date.distantPast
-  private var recoveryCount = 0
+  private var burstRecoveries = 0
+  private var totalRecoveries = 0
+
+  /// 网页进程被回收后的恢复：第一次就地重载，第二次换一个全新的 WKWebView（旧实例被回收后常常
+  /// 再也起不来了，重建实例是 WebKit 官方建议的做法），第三次才停到可点「重新加载」的提示页。
+  /// 这样既不会无限重开启动页，也不会只丢一句「请重新打开」让人只能杀后台。
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     let now = Date()
-    // 只在「稳定跑了一段时间又被回收」时才自动恢复一次。
-    // 老实现每 2 秒就允许再恢复，网页进程一旦被连续回收，App 就会无限重开启动页。
-    if now.timeIntervalSince(recoveryWindowStart) > 300 {
-      recoveryWindowStart = now
-      recoveryCount = 0
+    if now.timeIntervalSince(lastRecoveryAt) > 15 { burstRecoveries = 0 }
+    lastRecoveryAt = now
+    burstRecoveries += 1
+    totalRecoveries += 1
+    appendLog("WebContent 回收 #\(totalRecoveries)（本轮第 \(burstRecoveries) 次）url=\(webView.url?.absoluteString ?? "-")")
+    NSLog("星幕 WebContent 被回收：总 %ld 次，本轮 %ld 次", totalRecoveries, burstRecoveries)
+    bootErrorLabel?.isHidden = true
+    bootErrorButton?.isHidden = true
+    switch burstRecoveries {
+    case 1:
+      if let url = webView.url ?? currentURL {
+        currentURL = url
+        webView.load(URLRequest(url: url))
+      } else {
+        showBootError("请重新打开 星幕")
+      }
+    case 2:
+      rebuildWebView()
+    default:
+      showBootError("请重新打开 星幕")
     }
-    if now.timeIntervalSince(lastRecoveryAt) < 20 || recoveryCount >= 2 {
-      NSLog("星幕 WebContent 连续被回收（%ld 次），停止自动恢复", recoveryCount)
+  }
+
+  /// 丢掉被回收的旧 WebView，按同一套配置新建一个再加载同一地址（含 #/play/… 路由）。
+  private func rebuildWebView() {
+    guard let config = webConfig, let url = webView?.url ?? currentURL else {
       showBootError("请重新打开 星幕")
       return
     }
-    recoveryCount += 1
-    lastRecoveryAt = now
-    if let url = webView.url ?? proxyServer.flatMap({ URL(string: "\($0.origin)/index.html") }) {
-      NSLog("星幕 WebContent 被回收，自动恢复（第 %ld 次）：%@", recoveryCount, url.absoluteString)
+    currentURL = url
+    webView?.stopLoading()
+    webView?.removeFromSuperview()
+    let fresh = WKWebView(frame: view.bounds, configuration: config)
+    fresh.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    fresh.isOpaque = false
+    fresh.backgroundColor = view.backgroundColor
+    fresh.scrollView.backgroundColor = view.backgroundColor
+    fresh.scrollView.contentInsetAdjustmentBehavior = .never
+    fresh.scrollView.bounces = false
+    fresh.allowsBackForwardNavigationGestures = false
+    fresh.navigationDelegate = self
+    fresh.uiDelegate = self
+    view.addSubview(fresh)
+    webView = fresh
+    appendLog("重建 WKWebView 重新加载 \(url.absoluteString)")
+    fresh.load(URLRequest(url: url))
+  }
+
+  /// 诊断日志：写进 App 沙盒 Documents/xm-web.log，出问题时可以取证判断是网页进程回收还是 App 被杀。
+  private func appendLog(_ line: String) {
+    guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+    let url = dir.appendingPathComponent("xm-web.log")
+    let text = "[\(ISO8601DateFormatter().string(from: Date()))] v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") iOS \(UIDevice.current.systemVersion) \(line)\n"
+    guard let data = text.data(using: .utf8) else { return }
+    if let handle = try? FileHandle(forWritingTo: url) {
+      defer { try? handle.close() }
+      _ = try? handle.seekToEnd()
+      try? handle.write(contentsOf: data)
+    } else {
+      try? data.write(to: url, options: .atomic)
+    }
+  }
+
+  @objc private func retryLoad() {
+    bootErrorLabel?.isHidden = true
+    bootErrorButton?.isHidden = true
+    burstRecoveries = 0
+    if webView == nil { rebuildWebView() } else if let url = currentURL {
       webView.load(URLRequest(url: url))
     } else {
-      showBootError("请重新打开 星幕")
+      rebuildWebView()
     }
   }
 

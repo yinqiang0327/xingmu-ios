@@ -215,3 +215,21 @@
   .app[data-mobile] .mobile-watch__stage { flex: none; }
   .app[data-mobile] .mobile-watch__body { flex: 1; }
 }
+
+
+/* iOS 26（iPhone 17 这一代）WebKit 的 WebContent 内存/GPU 上限很低，大面积 blur 和
+   无限循环动画最容易触发进程回收。低 GPU 档只关这些纯装饰效果，不动布局与内容。 */
+html.ios-lowgpu .splash__glow { display: none !important; }
+html.ios-lowgpu *,
+html.ios-lowgpu *::before,
+html.ios-lowgpu *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+}
+html.ios-lowgpu .hero__glow,
+html.ios-lowgpu .mc-stickers,
+html.ios-lowgpu .card__shimmer { display: none !important; }
+html.ios-lowgpu .hero__bg,
+html.ios-lowgpu .detail__bg { filter: none !important; }
