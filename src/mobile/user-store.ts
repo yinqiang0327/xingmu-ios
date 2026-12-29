@@ -4,8 +4,15 @@ import type { PandaBridge } from '../shared/api'
 import { initialUserState, parseUserState, reduceUser } from '../shared/user-state'
 import { storageRead, storageWrite } from './native-bridge'
 
-const primaryKey = 'user-state'
-const backupKey = 'user-state-backup'
+// 本地收藏/历史按账号分开存：换号只换作用域，不把上一个号的收藏/历史串过来。
+// 未登录时沿用老的全局 key，登录后用 user-state@<账号>，同名账号才共用同一份。
+const guestKey = 'user-state'
+const guestBackupKey = 'user-state-backup'
+function scopeKey(name: string, kind: 'state' | 'backup'): string {
+  const clean = String(name || '').trim().toLowerCase().slice(0, 40)
+  if (!clean) return kind === 'backup' ? guestBackupKey : guestKey
+  return kind === 'backup' ? `user-state@${clean}-backup` : `user-state@${clean}`
+}
 
 export function mobileUserStore(): PandaBridge['user'] {
   let saved: string | null
@@ -13,6 +20,7 @@ export function mobileUserStore(): PandaBridge['user'] {
   let corrupt: string | undefined
   let archiveId = 0
   let queue: Promise<unknown> = Promise.resolve()
+  let scope = ''
   const listeners = new Set<(state: UserState) => void>()
 
   function run<T>(action: () => Promise<T>): Promise<T> {
@@ -23,7 +31,7 @@ export function mobileUserStore(): PandaBridge['user'] {
 
   async function load(): Promise<UserState> {
     if (state) return state
-    try { saved = await storageRead(primaryKey) }
+    try { saved = await storageRead(scopeKey(scope, 'state')) }
     catch { throw new Error(extra.stateCorrupt) }
     corrupt = undefined
     try { return state = saved === null ? initialUserState() : parseUserState(saved) }
@@ -35,7 +43,7 @@ export function mobileUserStore(): PandaBridge['user'] {
 
   async function backup(): Promise<UserState | undefined> {
     try {
-      const value = await storageRead(backupKey)
+      const value = await storageRead(scopeKey(scope, 'backup'))
       return value === null ? undefined : parseUserState(value)
     } catch { return undefined }
   }
@@ -44,7 +52,7 @@ export function mobileUserStore(): PandaBridge['user'] {
     const encoded = JSON.stringify(next)
     try {
       await beforeWrite(encoded)
-      await storageWrite(primaryKey, encoded)
+      await storageWrite(scopeKey(scope, 'state'), encoded)
     } catch { throw new Error(extra.saveError) }
     saved = encoded
     corrupt = undefined
@@ -63,7 +71,7 @@ export function mobileUserStore(): PandaBridge['user'] {
     }),
     dispatch: action => run(async () => {
       const next = reduceUser(await load(), action)
-      return persist(next, encoded => storageWrite(backupKey, saved ?? encoded))
+      return persist(next, encoded => storageWrite(scopeKey(scope, 'backup'), saved ?? encoded))
     }),
     subscribe: listener => {
       listeners.add(listener)
@@ -78,5 +86,22 @@ export function mobileUserStore(): PandaBridge['user'] {
       return persist(next, () => storageWrite(`user-state-corrupt-${Date.now()}-${++archiveId}`, original))
     }),
     exportRecovery: async () => ({ status: 'cancelled' }),
+    scope: name => run(async () => {
+      const next = String(name || '').trim().toLowerCase().slice(0, 40)
+      if (next === scope) {
+        await load()
+        return saved === null ? initialUserState() : parseUserState(saved)
+      }
+      scope = next
+      state = undefined
+      saved = null
+      corrupt = undefined
+      const value = await load()
+      for (const listener of listeners) {
+        try { listener(value) }
+        catch (error) { console.error('User state subscriber failed', error) }
+      }
+      return value
+    }),
   }
 }

@@ -143,10 +143,12 @@
   }
 
   /* ── 对话框（Dialog / AlertDialog） ── */
+  /* 账号遮挡（z 1000）与浮层（1010）之上：被顶号页里点「退出登录」的二次确认、
+     升级流程里的确认弹窗，都必须真的看得见，否则表现为「点了没反应」。toast（1200）更上。 */
   .dialog-backdrop {
     position: fixed;
     top: 0; right: 0; bottom: 0; left: 0;
-    z-index: var(--z-dialog);
+    z-index: 1100;
     background: var(--c-scrim);
     transition: opacity var(--dur-3) var(--ease-out);
   }
@@ -159,7 +161,7 @@
   .dialog-viewport {
     position: fixed;
     top: 0; right: 0; bottom: 0; left: 0;
-    z-index: var(--z-dialog);
+    z-index: 1100;
     display: grid;
     place-items: center;
     padding: var(--sp-8);

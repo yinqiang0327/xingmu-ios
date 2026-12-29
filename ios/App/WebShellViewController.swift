@@ -269,15 +269,25 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   /// 地址里带着 #/play/… 或 #/detail/…，重载后仍回到同一页，播放进度由历史记录续上。
   /// 只在 2 秒内重复被杀时退回提示，避免死循环。
   private var lastRecoveryAt = Date.distantPast
+  private var recoveryWindowStart = Date.distantPast
+  private var recoveryCount = 0
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     let now = Date()
-    if now.timeIntervalSince(lastRecoveryAt) < 2 {
+    // 只在「稳定跑了一段时间又被回收」时才自动恢复一次。
+    // 老实现每 2 秒就允许再恢复，网页进程一旦被连续回收，App 就会无限重开启动页。
+    if now.timeIntervalSince(recoveryWindowStart) > 300 {
+      recoveryWindowStart = now
+      recoveryCount = 0
+    }
+    if now.timeIntervalSince(lastRecoveryAt) < 20 || recoveryCount >= 2 {
+      NSLog("星幕 WebContent 连续被回收（%ld 次），停止自动恢复", recoveryCount)
       showBootError("请重新打开 星幕")
       return
     }
+    recoveryCount += 1
     lastRecoveryAt = now
     if let url = webView.url ?? proxyServer.flatMap({ URL(string: "\($0.origin)/index.html") }) {
-      NSLog("星幕 WebContent 被回收，自动恢复：%@", url.absoluteString)
+      NSLog("星幕 WebContent 被回收，自动恢复（第 %ld 次）：%@", recoveryCount, url.absoluteString)
       webView.load(URLRequest(url: url))
     } else {
       showBootError("请重新打开 星幕")

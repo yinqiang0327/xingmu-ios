@@ -113,6 +113,9 @@ export interface PandaBridge {
     recovery(): Promise<StateRecovery>
     recover(restoreBackup: boolean): Promise<UserState>
     exportRecovery(): Promise<{ status: 'saved' | 'cancelled' }>
+    /** 按账号切分本地收藏/历史：同名账号才共用本地那份，换号不能串数据。
+     *  传空串 = 未登录（游客）。切完会把新作用域那份推给订阅者。 */
+    scope(name: string): Promise<UserState>
   }
   window: {
     minimize(): Promise<void>

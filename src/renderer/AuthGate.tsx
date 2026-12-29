@@ -8,7 +8,7 @@ import {
 import { createPortal } from 'react-dom'
 import {
   AccountError, autoBind, changePassword, login as apiLogin, logout as apiLogout, pulse, reclaim as apiReclaim,
-  register as apiRegister, savedToken, type Account, type GateResult,
+  register as apiRegister, savedAccount, savedToken, type Account, type GateResult,
 } from './account'
 import {
   ensureGate, getGateState, getLastGate, reportGateResult, subscribeGate, useGateState,
@@ -128,6 +128,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     busy.current = true
     ;(async () => {
       try {
+        // 先把本地收藏/历史切到「当前账号」那一份，别拿上个号的数据去和云端的合并
+        await window.panda?.user?.scope?.(savedAccount()).catch(() => {})
         if (!savedToken()) {
           try { await autoBind() } catch (cause) {
             if (!dead) {
@@ -210,7 +212,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // A 端（顶人的那台）：只在服务端确认顶掉了设备时提示一次，固定 3 秒后自动消失
       notify(`已在这台登录，${kicked.model || '另一台设备'}已自动退出`, undefined, 3000)
     }
-    // 换了账号：先丢掉上一个账号的 revision，再把云端那份并回本地，
+    // 换了账号：先把本地收藏/历史切到这个账号自己的那份，再并云端
+    await window.panda?.user?.scope?.(user).catch(() => {})
+    resetRemoteState()
     // 否则第一次推送会和别人（或自己另一台）的 revision 撞、被服务端整份覆盖。
     resetRemoteState()
     void syncFromCloud()
@@ -233,6 +237,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (res.kicked && (res.kicked.model || res.kicked.tail)) {
         notify(`已在这台登录，${res.kicked.model || '另一台设备'}已自动退出`, undefined, 3000)
       }
+      await window.panda?.user?.scope?.(res.account?.user || savedAccount()).catch(() => {})
       resetRemoteState()
       void syncFromCloud()
       const gate = await ensureGate({ force: true })
@@ -260,6 +265,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 退出后必须重新输账号登录（服务端会把这台设备释放掉），误点代价高 → 二次确认
       if (!await confirm({ title: '退出登录？', desc: '退出后需要重新输入账号登录，确定退出？', confirm: '退出登录', cancel: '取消' })) return
       apiLogout()
+      await window.panda?.user?.scope?.('').catch(() => {})
       resetRemoteState()
       setAccount(null)
       setLimits(undefined)

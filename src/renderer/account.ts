@@ -163,6 +163,15 @@ export function deviceModel(): string {
   return '电脑-网页'
 }
 
+const ACCOUNT_KEY = 'xm.account'
+/** 当前登录的账号名（只用于本地收藏/历史分作用域，不含密码） */
+export function savedAccount(): string {
+  try { return localStorage.getItem(ACCOUNT_KEY) ?? '' } catch { return '' }
+}
+export function saveAccount(name: string) {
+  try { name ? localStorage.setItem(ACCOUNT_KEY, name) : localStorage.removeItem(ACCOUNT_KEY) } catch { /* ignore */ }
+}
+
 export function savedToken(): string {
   try { return localStorage.getItem(TOKEN_KEY) ?? '' } catch { return '' }
 }
@@ -199,6 +208,7 @@ export async function login(user: string, pass: string, code = ''): Promise<{ to
     body: JSON.stringify({ user, pass, code, deviceId: deviceCode, model: deviceModel() }),
   })
   saveToken(body.token)
+  saveAccount(body.account?.user || user)
   saveAuthAt()
   return body
 }
@@ -211,6 +221,7 @@ export async function reclaim(): Promise<{ token: string; account: Account; kick
     body: JSON.stringify({ token: savedToken(), deviceId: deviceCode, model: deviceModel(), authAt: savedAuthAt() }),
   })
   if (body.token) saveToken(body.token)
+  if (body.account?.user) saveAccount(body.account.user)
   saveAuthAt()
   return body
 }
@@ -366,6 +377,7 @@ export function logout() {
     } catch { /* ignore */ }
   }
   saveToken('')
+  saveAccount('')
 }
 
 export type AccountPhase = 'loading' | 'guest' | 'ready' | 'error'
