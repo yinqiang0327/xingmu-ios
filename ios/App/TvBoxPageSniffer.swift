@@ -23,7 +23,8 @@ final class TvBoxPageSniffer: NSObject, WKNavigationDelegate, WKScriptMessageHan
                     authenticate: @escaping AuthenticationHandler, requestID: String? = nil,
                     timeout: TimeInterval = 12) async -> String? {
     if let requestID, cancelled.remove(requestID) != nil { return nil }
-    guard running < 2, requestID.map({ requests[$0] == nil }) ?? true else { return nil }
+    // 同时只允许 1 个嗅探网页进程：原来 2 个并存等于多一份 WebContent，主界面更容易被 iOS 回收
+    guard running < 1, requestID.map({ requests[$0] == nil }) ?? true else { return nil }
     running += 1
     let request = TvBoxPageSniffer(page, headers: headers, proxy: proxy, authenticate: authenticate, timeoutSeconds: timeout)
     if let requestID { requests[requestID] = request }

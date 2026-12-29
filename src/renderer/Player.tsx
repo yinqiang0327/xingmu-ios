@@ -1381,11 +1381,13 @@ function PlayerMedia({
           enableWorker: true,
           capLevelToPlayerSize: true,
           startFragPrefetch: true,
-          maxBufferLength: mobile ? 45 : 90,
-          maxMaxBufferLength: mobile ? 90 : 180,
-          maxBufferSize: (mobile ? 48 : 96) * 1000 * 1000,
+          // iOS/安卓手机端收紧前向缓冲：4K/高码率源在 WKWebView 里堆满 90s 缓冲会把
+          // 网页进程顶到系统内存上限，被 iOS 直接回收（表现就是“请重新打开星幕”）。
+          maxBufferLength: mobile ? 25 : 90,
+          maxMaxBufferLength: mobile ? 50 : 180,
+          maxBufferSize: (mobile ? 24 : 96) * 1000 * 1000,
           maxBufferHole: 0.2,
-          backBufferLength: mobile ? 15 : 30,
+          backBufferLength: mobile ? 8 : 30,
           manifestLoadPolicy: {
             default: {
               maxTimeToFirstByteMs: 8_000,

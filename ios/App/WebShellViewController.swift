@@ -265,8 +265,23 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     if (error as NSError).code != NSURLErrorCancelled { showBootError() }
   }
 
+  /// 网页进程被 iOS 回收（内存压力/后台）时，直接重载当前地址自己恢复：
+  /// 地址里带着 #/play/… 或 #/detail/…，重载后仍回到同一页，播放进度由历史记录续上。
+  /// 只在 2 秒内重复被杀时退回提示，避免死循环。
+  private var lastRecoveryAt = Date.distantPast
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-    showBootError("请重新打开 星幕")
+    let now = Date()
+    if now.timeIntervalSince(lastRecoveryAt) < 2 {
+      showBootError("请重新打开 星幕")
+      return
+    }
+    lastRecoveryAt = now
+    if let url = webView.url ?? proxyServer.flatMap({ URL(string: "\($0.origin)/index.html") }) {
+      NSLog("星幕 WebContent 被回收，自动恢复：%@", url.absoluteString)
+      webView.load(URLRequest(url: url))
+    } else {
+      showBootError("请重新打开 星幕")
+    }
   }
 
   func webView(
