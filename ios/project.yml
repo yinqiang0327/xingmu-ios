@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2.65"
-    CURRENT_PROJECT_VERSION: "65"
+    MARKETING_VERSION: "1.2.67"
+    CURRENT_PROJECT_VERSION: "67"
 targets:
   Panda:
     type: application

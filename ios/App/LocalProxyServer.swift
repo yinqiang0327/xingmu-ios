@@ -155,45 +155,15 @@ final class LocalProxyServer {
     stop()
   }
 
-  /// 固定回环端口候选（与安卓壳 LocalProxyServer.STABLE_PORTS 对齐）。
-  /// 端口稳定后 WKWebView 的源（scheme+host+port）才不会每次启动变化，localStorage 里的
-  /// 主题首帧缓存（xingmu.accent）、登录 token 等才能跨启动保留；全部被占时最后回退 .any
-  /// 随机端口，保证代理一定能起来（此时行为与旧版一致）。
-  private static let stablePorts: [UInt16] = [47821, 47822, 47823, 47824]
-
   @discardableResult
   func start() throws -> UInt16 {
     if port != 0, listener != nil { return port }
     try publicRoutes.start()
     publicTextSession = publicRoutes.makeSession(resourceTimeout: 15)
     publicMediaSession = publicRoutes.makeSession(resourceTimeout: 3600)
-
-    // 先试固定端口，再用 .any 随机端口兜底；端口占用通常在 .failed 立即返回，不会等满超时。
-    var candidates: [NWEndpoint.Port] = Self.stablePorts.compactMap { NWEndpoint.Port(rawValue: $0) }
-    candidates.append(.any)
-    var lastError: Error?
-    for candidate in candidates {
-      do {
-        let nwListener = try startListener(on: candidate)
-        self.listener = nwListener
-        return port
-      } catch {
-        lastError = error
-        continue
-      }
-    }
-    stop()
-    throw lastError ?? NSError(
-      domain: "LocalProxyServer", code: -2,
-      userInfo: [NSLocalizedDescriptionKey: "Failed to bind loopback port"]
-    )
-  }
-
-  /// 在指定回环端口上同步等待监听器 ready；失败/超时抛错并取消该监听器（不影响下一个候选）。
-  private func startListener(on candidatePort: NWEndpoint.Port) throws -> NWListener {
     let params = NWParameters.tcp
     params.allowLocalEndpointReuse = true
-    params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: candidatePort)
+    params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
 
     let nwListener = try NWListener(using: params)
     let readySem = DispatchSemaphore(value: 0)
@@ -218,24 +188,25 @@ final class LocalProxyServer {
       self?.handleConnection(connection)
     }
 
+    self.listener = nwListener
     nwListener.start(queue: queue)
 
-    if readySem.wait(timeout: .now() + 8) == .timedOut {
+    if readySem.wait(timeout: .now() + 15) == .timedOut {
       nwListener.cancel()
-      throw NSError(
-        domain: "LocalProxyServer", code: -1,
-        userInfo: [NSLocalizedDescriptionKey: "Timed out starting loopback proxy on port \(candidatePort.rawValue)"]
-      )
+      stop()
+      throw NSError(domain: "LocalProxyServer", code: -1, userInfo: [NSLocalizedDescriptionKey: "Timed out starting loopback proxy"])
     }
     if let err = startError {
       nwListener.cancel()
+      stop()
       throw err
     }
     guard port != 0 else {
       nwListener.cancel()
+      stop()
       throw NSError(domain: "LocalProxyServer", code: -2, userInfo: [NSLocalizedDescriptionKey: "Failed to bind loopback port"])
     }
-    return nwListener
+    return port
   }
 
   func stop() {
@@ -1320,12 +1291,9 @@ final class LocalProxyServer {
 
   static func isValidStorageKey(_ key: String) -> Bool {
     guard !key.isEmpty, key.count <= 64, key != ".", !key.contains("..") else { return false }
-    return key.unicodeScalars.allSatisfy { scalar in
-      (scalar >= "a" && scalar <= "z")
-        || (scalar >= "A" && scalar <= "Z")
-        || (scalar >= "0" && scalar <= "9")
-        || scalar == "-" || scalar == "_" || scalar == "."
-    }
+    // 和安卓保持一致：允许 @ 和中文（key 是「user-state@星幕xxxx」这种形态）
+    let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "@._-"))
+    return key.unicodeScalars.allSatisfy { allowed.contains($0) }
   }
 
   static func decompressBrotli(_ input: Data) -> Data? {

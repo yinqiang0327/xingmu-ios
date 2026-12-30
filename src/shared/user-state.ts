@@ -5,6 +5,7 @@ import {
   DANMU_MAX_BLOCK_WORDS,
   DANMU_SPEEDS,
   DEFAULT_SETTINGS,
+  FULLSCREEN_CLOCK_MODES,
   QUALITIES,
   SPEEDS,
 } from '../contract/constants'
@@ -81,6 +82,12 @@ function settingsPatch(value: unknown): Partial<Settings> {
       result[key] = normalized
       continue
     }
+    if (key === 'fullscreenClock') {
+      const mode = FULLSCREEN_CLOCK_MODES.find(item => item === field)
+      if (!mode) throw new Error('INVALID_INPUT')
+      result.fullscreenClock = mode
+      continue
+    }
     const valid = ['autoNext', 'skipIntro', 'muted', 'danmuEnabled'].includes(key)
       ? typeof field === 'boolean'
       : key === 'volume'
@@ -128,7 +135,14 @@ export function parseUserState(text: string): UserState {
   if (!saved || !Array.isArray(saved.favorites) || !Array.isArray(saved.history) || !Array.isArray(saved.searches)) {
     throw new Error('STATE_CORRUPT')
   }
-  saved.favorites.forEach(validId)
+  // 收藏 id 逐条校验：一条脏 id（比如云同步里混进来的非 db- 前缀）不该把整份存档判成损坏
+  const favorites: string[] = []
+  for (const raw of saved.favorites) {
+    try {
+      validId(raw)
+      favorites.push(raw)
+    } catch { /* 丢掉这一条，其它收藏照常恢复 */ }
+  }
   const latest = new Map<string, HistoryEntry>()
   for (const raw of saved.history) {
     try {
@@ -141,7 +155,7 @@ export function parseUserState(text: string): UserState {
   const searches = saved.searches.filter(q => typeof q === 'string' && q.length <= 200).map(q => q.trim()).filter(Boolean)
   const settings = loadSettings(saved.settings)
   return {
-    favorites: [...new Set(saved.favorites)].slice(0, 10000),
+    favorites: [...new Set(favorites)].slice(0, 10000),
     history,
     searches: [...new Set(searches)].slice(0, 8),
     settings: { ...DEFAULT_SETTINGS, ...settings },

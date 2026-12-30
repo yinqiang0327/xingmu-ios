@@ -37,6 +37,15 @@ export function mobileUserStore(): PandaBridge['user'] {
     try { return state = saved === null ? initialUserState() : parseUserState(saved) }
     catch {
       corrupt = saved ?? undefined
+      // 存档读不出来就先顶上一份备份（每次写盘前都会留一份），别让用户一开 App 就停在「读取失败」页
+      const fromBackup = await backup()
+      if (fromBackup) {
+        const encoded = JSON.stringify(fromBackup)
+        try { await storageWrite(scopeKey(scope, 'state'), encoded) } catch { /* 顶不上也先用着，下次写盘再存 */ }
+        saved = encoded
+        corrupt = undefined
+        return state = fromBackup
+      }
       throw new Error(extra.stateCorrupt)
     }
   }

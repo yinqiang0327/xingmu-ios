@@ -223,6 +223,8 @@ export interface HistoryEntry {
 export interface Settings {
   /** 自动播放下一集 */
   autoNext: boolean
+  /** 全屏右上角的系统时间：跟随控件 / 常驻 / 关闭，旧配置默认跟随控件 */
+  fullscreenClock?: 'controls' | 'always' | 'off'
   /** 自动跳过片头片尾 */
   skipIntro: boolean
   /** 默认清晰度 */
