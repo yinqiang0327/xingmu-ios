@@ -10,6 +10,7 @@ import { playbackPreferences } from './playback-preferences'
 import { schedulePush, syncFromCloud } from './remote-state'
 import { useBackHandler } from './router'
 import { isMobilePlatform } from './device'
+import { onUserScopeChanged, savedAccount, syncUserScope } from './account'
 
 const emptyUser: UserState = { favorites: [], history: [], searches: [], settings: { ...DEFAULT_SETTINGS } }
 const UserContext = createContext<{
@@ -28,21 +29,48 @@ export function UserProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true
     let changed = false
+    let unsubscribeBridge: (() => void) | undefined
+    let unsubscribeScope: (() => void) | undefined
     if (!window.panda) {
       setError(new Error(extra.appUnavailable))
+      setReady(true)
       return
     }
-    const unsubscribe = window.panda.user.subscribe(next => {
-      changed = true
-      if (active) { setState(next); setReady(true); setError(null); schedulePush(next) }
-    })
-    // 收藏/历史接服务端（与 TV 同一张存单）：本地先能用，再把服务端那份并回来
-    // （合并规则与冲突重推都在 remote-state.syncFromCloud 里，TV 端 pullAndMerge 同口径）
-    void syncFromCloud().catch(() => { /* 没网就用本地的 */ })
-    window.panda.user.get().then(next => {
-      if (active) { if (!changed) setState(next); setReady(true); setError(null) }
-    }, problem => { if (active) setError(problem) })
-    return () => { active = false; unsubscribe() }
+    void (async () => {
+      // 契约 §3.1：读到第一份计数前，先切到当前账号作用域（启动读盘前的唯一入口，
+      // AuthGate 的登录/退出/重登调用点会再切；同名去重，不会重复读盘）。
+      const scoped = await syncUserScope(savedAccount())
+      if (!active) return
+      const applyState = (next: UserState) => {
+        changed = true
+        if (!active) return
+        setState(next)
+        setReady(true)
+        setError(null)
+        schedulePush(next)
+      }
+      unsubscribeBridge = window.panda.user.subscribe(applyState)
+      // 桌面主进程 user.scope 不推 panda:user 事件，用渲染端总线把返回的 UserState 直接覆盖 UI（契约 §4）
+      unsubscribeScope = onUserScopeChanged(applyState)
+      // 收藏/历史接服务端（与 TV 同一张存单）：本地先能用，再把服务端那份并回来
+      // （合并规则与冲突重推都在 remote-state.syncFromCloud 里，TV 端 pullAndMerge 同口径）
+      void syncFromCloud().catch(() => { /* 没网就用本地的 */ })
+      try {
+        const next = scoped ?? await window.panda.user.get()
+        if (active && !changed) {
+          setState(next)
+          setReady(true)
+          setError(null)
+        }
+      } catch (problem) {
+        if (active) setError(problem)
+      }
+    })()
+    return () => {
+      active = false
+      unsubscribeBridge?.()
+      unsubscribeScope?.()
+    }
   }, [revision])
   const dispatch = useCallback(async (action: StateAction) => {
     const next = await window.panda.user.dispatch(action)

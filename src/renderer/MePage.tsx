@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { go } from './router'
-import { useConfirm, useUser } from './state'
+import { useUser } from './state'
 import { Icon } from './components'
 import { MemberPanel } from './MemberPanel'
 import { AccountError, daysLeftText, expireText, useAccount } from './account'
+import { useAuth } from './AuthGate'
 import { useDeviceLayout } from './device'
 import { useSupport } from './support'
 import { measureOnce } from './pages'
@@ -26,11 +27,11 @@ function netGrade(ms: number | undefined) {
 export function MePage() {
   const account = useAccount()
   const { state } = useUser()
-  const confirm = useConfirm()
+  const auth = useAuth()
   const askLogout = async () => {
-    // 退出后必须重新输账号登录（服务端会释放这台设备），误点代价高，所以二次确认
-    if (!await confirm({ title: '退出登录？', desc: '退出后需要重新输入账号登录，确定退出？', confirm: '退出登录', cancel: '取消' })) return
-    account.logout()
+    // 统一走 AuthProvider.signOut：二次确认 + 回游客作用域（计数归 0）+ 门禁复核 + 释放设备
+    const signedOut = await auth.signOut()
+    if (signedOut) account.reload()
   }
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
@@ -44,8 +45,10 @@ export function MePage() {
     if (!user.trim() || !pass) { setError('账号和密码都要填'); return }
     setBusy('login'); setError('')
     try {
-      await account.login(user.trim(), pass, loginCode.trim())
+      // 走 AuthProvider.login：登录成功先切账号作用域、云合并，再复核门禁，避免串号
+      await auth.login(user.trim(), pass, loginCode.trim() || undefined)
       setForm(null); setPass(''); setLoginCode(''); setNeedCode(false)
+      account.reload()
     } catch (cause) {
       // 服务端说「这台设备第一次登录，要登录码」时把输入框亮出来，别让人对着提示找不到地方填
       if (cause instanceof AccountError && cause.need === 'loginCode') setNeedCode(true)

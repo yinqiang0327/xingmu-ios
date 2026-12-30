@@ -1,6 +1,8 @@
 // 账号客户端：接自家服务端（与 TV 端同一套账号、同一张卡密）。
 // TV 端走后端 /api/login、/api/me、/api/activate，这里保持同一契约，只把设备码换成网页本地生成的稳定 ID。
 import { useEffect, useState } from 'react'
+import type { UserState } from '../contract/types'
+import { normalizeScopeName } from './account-format'
 
 const DEFAULT_BASE = 'https://tv.admin.zeidaijin.com'
 // 调试用：可在 localStorage 里把账号接口指向本地代理（xingmu.account.base）
@@ -172,6 +174,59 @@ export function saveAccount(name: string) {
   try { name ? localStorage.setItem(ACCOUNT_KEY, name) : localStorage.removeItem(ACCOUNT_KEY) } catch { /* ignore */ }
 }
 
+/* ---------------- 收藏/历史作用域切换（契约 v1 §3/§4） ----------------
+ * 移动端 user-store.scope 会切文件、重读并推订阅者；桌面主进程 user.scope 只通过 IPC
+ * 返回 UserState、不推 panda:user 事件。渲染端统一走 syncUserScope：
+ * 去重 + 合并并发，并把返回状态经 onUserScopeChanged 总线广播给 UserProvider 覆盖 UI，
+ * 保证「调用方以返回值/订阅回调为唯一真相源」在桌面与移动两端都成立。 */
+type UserScopeListener = (state: UserState, name: string) => void
+const scopeListeners = new Set<UserScopeListener>()
+/** 首次调用必须真正切一次（各端 store 启动时默认都是游客作用域），之后同名去重。 */
+let scopeInitialized = false
+let activeScope = ''
+let inflightScope: string | null = null
+let inflightScopePromise: Promise<UserState | undefined> | null = null
+
+export function onUserScopeChanged(listener: UserScopeListener): () => void {
+  scopeListeners.add(listener)
+  return () => { scopeListeners.delete(listener) }
+}
+
+export function currentUserScope(): string {
+  return activeScope
+}
+
+export function syncUserScope(name: string): Promise<UserState | undefined> {
+  const next = normalizeScopeName(name)
+  if (inflightScopePromise && inflightScope === next) return inflightScopePromise
+  if (scopeInitialized && activeScope === next) return Promise.resolve(undefined)
+  scopeInitialized = true
+  activeScope = next
+  inflightScope = next
+  const promise = (async () => {
+    let state: UserState | undefined
+    try {
+      const bridge = typeof window !== 'undefined' ? window.panda?.user : undefined
+      state = await bridge?.scope?.(next)
+    } catch {
+      // 切作用域失败（本地存储异常）不阻断登录/退出主流程；允许下一次调用重试
+      if (activeScope === next) { scopeInitialized = false; activeScope = '' }
+      state = undefined
+    }
+    if (state && activeScope === next) {
+      scopeListeners.forEach(listener => {
+        try { listener(state as UserState, next) } catch { /* 单个订阅者异常不影响其它 */ }
+      })
+    }
+    return state
+  })()
+  inflightScopePromise = promise
+  void promise.finally(() => {
+    if (inflightScope === next) { inflightScope = null; inflightScopePromise = null }
+  })
+  return promise
+}
+
 export function savedToken(): string {
   try { return localStorage.getItem(TOKEN_KEY) ?? '' } catch { return '' }
 }
@@ -247,7 +302,10 @@ export async function activate(code: string): Promise<Account> {
     method: 'POST',
     body: JSON.stringify({ code, deviceId: deviceCode, model: deviceModel(), token }),
   })
-  return fetchMe(token)
+  const next = await fetchMe(token)
+  // 激活不换账号，但契约 §3.2 要求激活成功后对账当前账号作用域；同名去重，正常为 no-op。
+  await syncUserScope(next.user).catch(() => {})
+  return next
 }
 
 // 待审核订单：扫码下单后后台确认收款，一键出卡密开卡
@@ -288,7 +346,12 @@ export async function autoBind(): Promise<{ token: string; account: Account; pas
     method: 'POST',
     body: JSON.stringify({ deviceId: deviceCode, model: deviceModel(), bind: 1 }),
   })
-  if (body.token) { saveToken(body.token); saveAuthAt() }
+  if (body.token) {
+    saveToken(body.token)
+    saveAuthAt()
+    // 自动开户/认回账号后必须落盘账号名：下次启动 scope(savedAccount()) 才能切对作用域（契约 §3.2）
+    if (body.account?.user) saveAccount(body.account.user)
+  }
   return body
 }
 
@@ -297,7 +360,11 @@ export async function register(user: string, pass: string): Promise<{ token: str
     method: 'POST',
     body: JSON.stringify({ user, pass, deviceId: deviceCode, model: deviceModel() }),
   })
-  if (body.token) { saveToken(body.token); saveAuthAt() }
+  if (body.token) {
+    saveToken(body.token)
+    saveAuthAt()
+    saveAccount(body.account?.user || user)
+  }
   return body
 }
 
@@ -419,17 +486,27 @@ export function useAccount(): AccountState {
     phase, account, error,
     login: async (user, pass, code) => {
       const body = await login(user, pass, code)
+      // 与 AuthGate 同一套作用域切换：登录成功先切账号存档，再让 UI 覆盖计数（契约 §3.2）
+      await syncUserScope(body.account?.user || user)
       setAccount(body.account)
       setPhase('ready')
       setError('')
     },
     activate: async code => {
       const next = await activate(code)
+      await syncUserScope(next.user)
       setAccount(next)
       setPhase('ready')
       setError('')
     },
-    logout: () => { logout(); setAccount(null); setPhase('guest'); setError('') },
+    logout: () => {
+      logout()
+      // 任何入口退出都要回游客作用域，避免「我的」仍显示上一账号计数（问题 1/2）
+      void syncUserScope('')
+      setAccount(null)
+      setPhase('guest')
+      setError('')
+    },
     reload: () => setTick(value => value + 1),
   }
 }

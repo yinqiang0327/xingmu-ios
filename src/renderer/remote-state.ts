@@ -1,6 +1,6 @@
 // 收藏 / 历史 接服务端：和 TV 端同一张 /api/state（按账号存，换设备也跟着走）。
 // 本地仍然先写盘（离线也能用），再在后台推给服务端；对不上就以服务端为准合并。
-import { apiBase, savedToken } from './account'
+import { apiBase, savedAccount, savedToken } from './account'
 import type { HistoryEntry, UserState } from '../contract/types'
 
 export interface RemoteState {
@@ -14,6 +14,8 @@ let revision = 0
 let pending: ReturnType<typeof setTimeout> | null = null
 let pushing = false
 let lastPushed = ''
+/** 切账号 / 主动退出时递增：旧作用域排队中的推送与在途回包一律作废，防止 A 的收藏推到 B 的云端。 */
+let pushGeneration = 0
 
 export function stateRevision(): number {
   return revision
@@ -112,12 +114,18 @@ export function schedulePush(state: UserState) {
   const snapshot = JSON.stringify([state.favorites, state.history.map(entry => [entry.id, entry.episode, entry.position, entry.at])])
   if (snapshot === lastPushed) return
   if (pending) clearTimeout(pending)
+  const generation = pushGeneration
+  // 快照属于调度时的账号作用域；2 秒防抖内若登录/退出切了号，禁止用新 token 把旧账号数据推上去
+  const scopeAtSchedule = savedAccount()
   pending = setTimeout(() => {
     pending = null
+    if (generation !== pushGeneration) return
+    if (savedAccount() !== scopeAtSchedule) return
     if (pushing) return
     pushing = true
     put(state)
       .then(result => {
+        if (generation !== pushGeneration) return
         if (result === 'ok') lastPushed = snapshot
         // 冲突说明别的设备更新过，等下一次拉取合并后再推
       })
@@ -128,6 +136,8 @@ export function schedulePush(state: UserState) {
 export function resetRemoteState() {
   revision = 0
   lastPushed = ''
+  pushGeneration += 1
+  if (pending) { clearTimeout(pending); pending = null }
 }
 
 /** 登录/开机后把服务端那张存单并回本地：收藏取并集、历史取更新的一条，只补缺不删本地。 */

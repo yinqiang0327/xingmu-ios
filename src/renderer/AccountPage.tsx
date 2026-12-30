@@ -3,32 +3,18 @@
 import { useEffect, useState } from 'react'
 import { back, go } from './router'
 import { dataAttr, Icon } from './components'
-import { changePassword, daysLeftText, expireText, listOrders, requestLoginCode, useAccount, type Order } from './account'
+import { changePassword, daysLeftText, deviceModel, expireText, listOrders, requestLoginCode, useAccount, type Order } from './account'
 import { useConfirm, useUser } from './state'
 import { useDeviceLayout } from './device'
 import { AccountName } from './brand/AccountName'
 import { useAuth } from './AuthGate'
+import { deviceDisplayName, orderTitle } from './account-format'
 
 function fmtTime(at?: number): string {
   if (!at) return '—'
   const date = new Date(at)
   const pad = (value: number) => String(value).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-function deviceLabel(platform: string): string {
-  if (platform === 'android' || platform === 'ios') return '手机'
-  if (platform === 'darwin') return 'Mac'
-  return '电脑'
-}
-
-/** 设备行用：优先型号，其次按设备码前缀猜端（web- / TV 型号 / 手机壳） */
-function deviceLabelFromId(deviceId: string, model?: string): string {
-  const m = String(model || '').trim()
-  if (m) return m
-  const id = String(deviceId || '')
-  if (id.startsWith('web-')) return '网页 / 电脑端'
-  return '设备'
 }
 
 /** 最后活跃：今天只给时间，超过一天给「N 天前」 */
@@ -50,7 +36,6 @@ export function AccountPage() {
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [ordersError, setOrdersError] = useState('')
   const [next, setNext] = useState('')
-  const [again, setAgain] = useState('')
   const [passBusy, setPassBusy] = useState(false)
   const [passMsg, setPassMsg] = useState('')
   const [passErr, setPassErr] = useState('')
@@ -67,15 +52,21 @@ export function AccountPage() {
     return () => { dead = true }
   }, [current?.id])
 
+  // 三端统一流程：填写新密码 → 二次确认弹窗 → 保存（与 TV AccountScreen 同一套文案/弹窗）
   const submitPass = async () => {
     setPassMsg(''); setPassErr('')
     if (next.length < 6 || next.length > 20) { setPassErr('密码要 6-20 位'); return }
-    if (next !== again) { setPassErr('两次输入不一致'); return }
-    if (!await confirm({ title: '确认修改密码？', desc: '改完之后，其他设备上的旧密码就登不上了，要用新密码或「生成登录码」给的 6 位数字登录。', confirm: '确认修改' })) return
+    const ok = await confirm({
+      title: '确认修改密码？',
+      desc: '确认把密码改成新的？改完其它设备上的旧密码就登不上了，要用新密码或「生成登录码」的 6 位数字。',
+      confirm: '确认修改',
+      cancel: '取消',
+    })
+    if (!ok) return
     setPassBusy(true)
     try {
       await changePassword(next)
-      setNext(''); setAgain('')
+      setNext('')
       setPassMsg('密码已修改，下次登录用新密码')
     } catch (cause) {
       setPassErr(cause instanceof Error ? cause.message : '修改失败')
@@ -101,12 +92,12 @@ export function AccountPage() {
   }
 
   const seats = current.seats || current.maxDevices || current.card?.seats || 1
-  const platform = window.panda?.app.platform ?? ''
-  const deviceTail = (current.deviceId || '').slice(-6) || '——'
   const deviceId = current.deviceId || ''
   const devList = (current.devices ?? []).slice(0, 12)
   const list = orders ?? []
   const shown = list.slice(0, 1)
+  // 本机设备名：与登录/上报给服务端的 deviceModel() 完全一致（端-品牌 型号）
+  const thisDeviceName = deviceModel()
 
   return <main className="page account">
     {formFactor !== 'tablet' && <header className="page__head">
@@ -139,8 +130,8 @@ export function AccountPage() {
         <div className="acc-device" data-kicked={dataAttr(deviceKicked)}>
           <span className={`acc-device__dot${deviceKicked ? ' acc-device__dot--off' : ''}`} aria-hidden="true" />
           <div>
-            <b>本机 · {deviceLabel(platform)}</b>
-            <p className="acc-line">设备尾号 <span className="acc-mono">{deviceTail}</span></p>
+            <b>{thisDeviceName}</b>
+            <p className="acc-line">本机 · 当前正在使用</p>
           </div>
         </div>
         {deviceKicked && <div className="acc-device__kick" role="alert">
@@ -168,10 +159,11 @@ export function AccountPage() {
             return <li key={item.deviceId} className="acc-devrow" data-self={dataAttr(item.deviceId === deviceId)}>
               <span className={`acc-device__dot${online ? '' : ' acc-device__dot--off'}`} aria-hidden="true" />
               <div>
-                <b>{item.deviceId === deviceId ? '本机' : '其他设备'} · {deviceLabelFromId(item.deviceId, item.model)}</b>
+                <b>{item.deviceId === deviceId ? '本机 · ' : ''}{deviceDisplayName(item.model, item.deviceId)}</b>
                 <p className="acc-line">
-                  尾号 <span className="acc-mono">{String(item.deviceId).slice(-4).toUpperCase()}</span>
-                  {seen > 0 && ` · ${online ? '在线' : '最后活跃 ' + lastSeenText(seen)}`}
+                  {seen > 0
+                    ? (online ? '在线' : `最后活跃 ${lastSeenText(seen)}`)
+                    : (item.deviceId === deviceId ? '当前设备' : '登录记录')}
                 </p>
               </div>
             </li>
@@ -183,7 +175,6 @@ export function AccountPage() {
       <section className="acc-card">
         <div className="acc-card__head"><b>安全</b><span className="acc-card__sub">修改密码</span></div>
         <label className="me-field"><span>新密码</span><input type="password" value={next} autoComplete="new-password" onChange={event => setNext(event.target.value)} placeholder="6-20 位" /></label>
-        <label className="me-field"><span>再输一次</span><input type="password" value={again} autoComplete="new-password" onChange={event => setAgain(event.target.value)} /></label>
         <button type="button" className="me-btn" disabled={passBusy} onClick={() => void submitPass()}>{passBusy ? '保存中…' : '保存新密码'}</button>
         {passErr && <p className="me-form__error">{passErr}</p>}
         {passMsg && <p className="acc-line acc-ok">{passMsg}</p>}
@@ -206,7 +197,7 @@ export function AccountPage() {
       {orders != null && !list.length && <p className="acc-line acc-hint">暂无订单</p>}
       {shown.map(order => <div className="acc-order" key={order.id}>
         <div>
-          <b>{order.planName || order.plan}</b>
+          <b>{orderTitle(order)}</b>
           <p className="acc-line">{fmtTime(order.createdAt)} · {order.id}</p>
         </div>
         <div className="acc-order__right">

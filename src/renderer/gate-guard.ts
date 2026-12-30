@@ -13,6 +13,9 @@ export const GATE_CACHE_MS = 60 * 1000
 export const PLAY_GATE_MAX_AGE_MS = 5 * 60 * 1000
 
 const SNAPSHOT_KEY = 'xingmu.gate.snapshot.v1'
+/** 最近一次门禁结论（含 kicked/device/expired/disabled/nologin）：冷启动同步恢复，
+ *  被顶设备第一帧就是被顶文案，不必等 /api/gate 往返（问题 4）。 */
+const LAST_KEY = 'xingmu.gate.last.v1'
 
 interface CacheEntry {
   at: number
@@ -24,7 +27,7 @@ function stateOf(result: GateResult): GateState {
   return (result.code || 'nologin') as GateState
 }
 
-/** 只恢复 ok 快照；非 ok 从不上本地快照。 */
+/** 只恢复 ok 快照；非 ok 不参与 60 秒缓存复用。 */
 function readSnapshot(): CacheEntry | null {
   try {
     const raw = localStorage.getItem(SNAPSHOT_KEY)
@@ -45,10 +48,35 @@ function removeSnapshot() {
   try { localStorage.removeItem(SNAPSHOT_KEY) } catch { /* ignore */ }
 }
 
-/** 最近一次 /api/gate 结论（含非 ok，仅内存，不参与缓存复用），供 UI 取 msg/account/limits。 */
-let lastResult: GateResult | null = null
+function readLastResult(): GateResult | null {
+  try {
+    const raw = localStorage.getItem(LAST_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { result?: GateResult }
+    const result = parsed?.result
+    if (result && typeof result.ok === 'boolean' && typeof result.code === 'string' && result.code) return result
+  } catch { /* 旧数据/损坏：忽略 */ }
+  return null
+}
+
+function writeLastResult(result: GateResult) {
+  try { localStorage.setItem(LAST_KEY, JSON.stringify({ at: Date.now(), result })) } catch { /* ignore */ }
+}
+
+function removeLastResult() {
+  try { localStorage.removeItem(LAST_KEY) } catch { /* ignore */ }
+}
+
+/** 设备级拦截态：被顶/外绑是设备事实，本地乐观上报不能把它降级成通用 nologin。 */
+function isDeviceBlock(code: GateCode): boolean {
+  return code === 'kicked' || code === 'device'
+}
+
+/** 最近一次 /api/gate 结论（含非 ok），供 UI 取 msg/account/limits；初值取本地持久化，保证首帧正确。 */
+let lastResult: GateResult | null = readLastResult()
 /** 最近一次 ok 结论（带时间戳），承担 60 秒缓存与离线兜底。 */
 let okCache: CacheEntry | null = readSnapshot()
+if (!lastResult && okCache) lastResult = okCache.result
 let inflight: Promise<GateResult> | null = null
 
 const listeners = new Set<() => void>()
@@ -80,9 +108,18 @@ export function useGateState(): GateState {
   return useSyncExternalStore(subscribeGate, getGateState, getGateState)
 }
 
-/** 主动塞入一个本地结论（如自动开户时网络失败的 offline），并通知 UI。 */
-export function reportGateResult(result: GateResult): GateResult {
+/** 主动塞入一个本地结论（如自动开户时网络失败的 offline、主动退出的 nologin），并通知 UI。
+ *  options.force：显式退出等用户动作允许覆盖被顶态；默认情况下本地乐观 nologin 不得把
+ *  已恢复/已确认的 kicked/device 降级成通用「需要登录」（问题 4 首帧文案错）。 */
+export function reportGateResult(result: GateResult, options: { force?: boolean } = {}): GateResult {
+  // 本地乐观结论（自动开户失败的 nologin/offline）不得把已恢复/已确认的 kicked/device 降级成通用文案；
+  // 显式退出（force）与服务端 ensureGate 直写不受此限制。
+  if (!options.force && lastResult && isDeviceBlock(lastResult.code)
+    && (result.code === 'nologin' || result.code === 'offline')) {
+    return lastResult
+  }
   lastResult = result
+  writeLastResult(result)
   if (result.ok) {
     okCache = { at: Date.now(), result }
     writeSnapshot(okCache)
@@ -100,6 +137,7 @@ export function clearGateCache() {
   okCache = null
   inflight = null
   removeSnapshot()
+  removeLastResult()
   emitChange()
 }
 
@@ -124,17 +162,25 @@ export function ensureGate(options: EnsureGateOptions = {}): Promise<GateResult>
     const result = await apiGate()
     if (result.ok) {
       lastResult = result
+      writeLastResult(result)
       okCache = { at: Date.now(), result }
       writeSnapshot(okCache)
       emitChange()
       return result
     }
-    // 网络不通但有最近一次 ok 快照：沿用快照放行，不把传输失败当成账号拦截。
-    if (result.code === 'offline' && okCache?.result.ok) {
-      lastResult = okCache.result
-      return okCache.result
+    if (result.code === 'offline') {
+      // 设备级拦截态优先保留：离线也不能用「网络连不上/需要登录」盖掉 kicked/device（问题 4）。
+      if (lastResult && isDeviceBlock(lastResult.code)) return lastResult
+      // 其次沿用最近一次 ok 快照放行，不把传输失败当成账号拦截。
+      if (okCache?.result.ok) {
+        lastResult = okCache.result
+        writeLastResult(okCache.result)
+        emitChange()
+        return okCache.result
+      }
     }
     lastResult = result
+    writeLastResult(result)
     okCache = null
     removeSnapshot()
     emitChange()

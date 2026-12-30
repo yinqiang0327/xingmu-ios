@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { back, go } from './router'
 import { listOrders, type Order } from './account'
 import { useDeviceLayout } from './device'
+import { orderTitle } from './account-format'
 
 function fmtTime(at?: number): string {
   if (!at) return '—'
@@ -104,7 +105,7 @@ export function MeOrdersPage() {
       return <section className={`orders__item${open ? ' is-open' : ''}`} key={order.id}>
         <button type="button" className="orders__row" onClick={() => setOpenId(open ? '' : order.id)}>
           <span className="orders__cell orders__cell--main">
-            <b>{order.planName || order.plan}</b>
+            <b>{orderTitle(order)}</b>
             <em>{order.pay === 'card' ? '卡密激活' : '扫码支付'} · {fmtTime(order.createdAt)}</em>
           </span>
           <span className="orders__cell orders__cell--amount">{order.price > 0 ? `¥${order.price}` : (order.pay === 'card' ? '卡密' : '—')}</span>

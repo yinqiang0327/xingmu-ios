@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { activate, apiBase, createOrder, daysLeftText, savedToken, useAccount, type Card } from './account'
+import { cardPlatformAvailable } from './account-format'
 
 interface Preview {
   mode: 'upgrade' | 'renew'
@@ -190,7 +191,6 @@ export function MemberPanel({ onDone, onClose, redeemOnly }: {
         const mineCard = isMine(card)
         const btn = buttonOf(card)
         const save = card.origPrice > 0 && card.origPrice > card.price ? card.origPrice - card.price : 0
-        const plats = Array.isArray(card.platforms) ? card.platforms : []
         return <article key={card.key}
           className={`mc-card mc-card--${card.kind || 'month'}${mineCard ? ' is-current' : ''}`}
           data-buy={btn.disabled ? undefined : 'true'}
@@ -230,7 +230,11 @@ export function MemberPanel({ onDone, onClose, redeemOnly }: {
           </div>
 
           <div className="mc-ends"><span className="mc-ends-l">可用端</span>
-            {PLATS.map(key => <span key={key} className={`mc-pill${plats.includes(key) ? '' : ' off'}`}>{PLAT_LABEL[key]}</span>)}
+            {PLATS.map(key => {
+              // 按卡种置灰（产品定稿）：免费/月卡仅安卓+TV，年卡/永久全端；后台 platforms 字段不再决定亮灭
+              const on = cardPlatformAvailable(card.kind, key)
+              return <span key={key} className={`mc-pill${on ? '' : ' off'}`} aria-disabled={!on}>{PLAT_LABEL[key]}</span>
+            })}
           </div>
 
           {card.perks?.length > 0 && <ul className="mc-perks">

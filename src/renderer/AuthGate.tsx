@@ -8,7 +8,7 @@ import {
 import { createPortal } from 'react-dom'
 import {
   AccountError, autoBind, changePassword, login as apiLogin, logout as apiLogout, pulse, reclaim as apiReclaim,
-  register as apiRegister, savedAccount, savedToken, type Account, type GateResult,
+  register as apiRegister, savedAccount, savedToken, syncUserScope, type Account, type GateResult,
 } from './account'
 import {
   ensureGate, getGateState, getLastGate, reportGateResult, subscribeGate, useGateState,
@@ -23,6 +23,7 @@ import { useConfirm, useNotify } from './state'
 import { resetRemoteState, syncFromCloud } from './remote-state'
 import { useBackHandler, useRoute } from './router'
 import { Icon } from './components'
+import { deviceDisplayName } from './account-format'
 import { t } from '../contract/copy'
 
 export type GatePanelKind = '' | 'login' | 'member'
@@ -44,7 +45,8 @@ export interface AuthValue {
   retryLogin: () => Promise<void>
   register: (user: string, pass: string) => Promise<GateResult>
   changePassword: (pass: string) => Promise<void>
-  signOut: () => void | Promise<void>
+  /** 返回是否真的退出（用户在二次确认里取消时为 false），供「我的」页同步本地账号快照。 */
+  signOut: () => Promise<boolean>
   refresh: () => void
 }
 
@@ -116,10 +118,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMessage(result.msg ?? '')
   }, [])
 
+  /**
+   * 门禁结果与收藏/历史作用域对账（契约 §3.4）：
+   * - ok：确保停在该账号作用域（覆盖开机/自动开户/登录回流）；
+   * - nologin 且本地已无 token：回游客作用域，计数归零；
+   * - kicked / device / expired / disabled / offline：保持当前账号作用域，数据仍属该账号，不清空。
+   */
+  const reconcileScope = useCallback((result: GateResult | null) => {
+    if (!result) return
+    if (result.ok && result.account?.user) {
+      void syncUserScope(result.account.user)
+    } else if (result.code === 'nologin' && !savedToken()) {
+      void syncUserScope('')
+    }
+  }, [])
+
   // gate-guard 是单一数据源：ensureGate / 心跳复核 / 登录复核都从这里回流账号与限额。
   useEffect(() => subscribeGate(() => {
-    applyResult(getLastGate())
-  }), [applyResult])
+    const result = getLastGate()
+    applyResult(result)
+    reconcileScope(result)
+  }), [applyResult, reconcileScope])
 
   // 开机：没 token 就先 /api/auto 开一个，然后 /api/gate 查一次
   useEffect(() => {
@@ -128,14 +147,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     busy.current = true
     ;(async () => {
       try {
-        // 先把本地收藏/历史切到「当前账号」那一份，别拿上个号的数据去和云端的合并
-        await window.panda?.user?.scope?.(savedAccount()).catch(() => {})
+        // 契约 §3.1：读到第一份计数前，先把本地收藏/历史切到「当前账号」那一份，别拿上个号的数据去和云端合并
+        await syncUserScope(savedAccount()).catch(() => {})
         if (!savedToken()) {
-          try { await autoBind() } catch (cause) {
+          try {
+            const bound = await autoBind()
+            // 自动开户/认回账号成功：切到新账号作用域，并用返回的 UserState 覆盖 UI（契约 §3.2）
+            if (bound.account?.user) await syncUserScope(bound.account.user).catch(() => {})
+          } catch (cause) {
             if (!dead) {
               // 主动退出过的设备：服务端拒绝自动开户（need=login），应停在登录页，
               // 不能报「网络连不上」，更不能自己再建一个新免费号。
               const needLogin = cause instanceof AccountError && cause.need === 'login'
+              // 无 token 即游客作用域：退出/开户失败后计数必须归零（契约 §3.3/§3.4）
+              await syncUserScope('').catch(() => {})
               reportGateResult({
                 ok: false, code: needLogin ? 'nologin' : 'offline',
                 msg: cause instanceof Error ? cause.message : '网络不通，检查一下网络再试',
@@ -151,7 +176,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // 登录失效（被后台删号/换设备）——重开一次自动开户再试
         if (result.code === 'nologin' && savedToken()) {
           apiLogout()
-          try { await autoBind() } catch { /* ignore */ }
+          try {
+            const bound = await autoBind()
+            if (bound.account?.user) await syncUserScope(bound.account.user).catch(() => {})
+            else await syncUserScope('').catch(() => {})
+          } catch {
+            await syncUserScope('').catch(() => {})
+          }
           result = await ensureGate({ force: true })
           if (dead) return
         }
@@ -202,20 +233,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback(async (user: string, pass: string, code?: string): Promise<GateResult> => {
-    let kicked: { model?: string; tail?: string } | null | undefined
-    try { kicked = (await apiLogin(user, pass, code)).kicked } catch (cause) {
+    let body: Awaited<ReturnType<typeof apiLogin>>
+    try { body = await apiLogin(user, pass, code) } catch (cause) {
       throw cause instanceof AccountError ? cause : new AccountError('登录失败，稍后再试', 0)
     }
+    const kicked = body.kicked
     // A 端（顶人的这台）：只在真的顶掉了设备时才提示一句，不弹遮挡、不用"被顶"这种被动措辞；
     // 没顶掉任何人就完全静默。
     if (kicked && (kicked.model || kicked.tail)) {
-      // A 端（顶人的那台）：只在服务端确认顶掉了设备时提示一次，固定 3 秒后自动消失
-      notify(`已在这台登录，${kicked.model || '另一台设备'}已自动退出`, undefined, 3000)
+      // A 端（顶人的那台）：只在服务端确认顶掉了设备时提示一次，固定 3 秒后自动消失；设备名统一格式
+      const name = deviceDisplayName(kicked.model, kicked.deviceId)
+      notify(`已在这台登录，${name || '另一台设备'}已自动退出`, undefined, 3000)
     }
-    // 换了账号：先把本地收藏/历史切到这个账号自己的那份，再并云端
-    await window.panda?.user?.scope?.(user).catch(() => {})
-    resetRemoteState()
-    // 否则第一次推送会和别人（或自己另一台）的 revision 撞、被服务端整份覆盖。
+    // 换了账号：先把本地收藏/历史切到这个账号自己的那份（用服务端规范账号名），再并云端。
+    // syncUserScope 会把该作用域的 UserState 推给 UserProvider 直接覆盖计数（契约 §3.2/§4）。
+    await syncUserScope(body.account?.user || user).catch(() => {})
+    // 清掉上一账号的云端 revision/防抖推送，否则第一次推送会和别人（或自己另一台）的 revision 撞、被整份覆盖。
     resetRemoteState()
     void syncFromCloud()
     // 登录成功后立刻复核 gate；ok 才允许撤遮挡（由 gateState 驱动）。
@@ -223,9 +256,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [notify])
 
   const register = useCallback(async (user: string, pass: string): Promise<GateResult> => {
-    try { await apiRegister(user, pass) } catch (cause) {
+    let body: Awaited<ReturnType<typeof apiRegister>>
+    try { body = await apiRegister(user, pass) } catch (cause) {
       throw cause instanceof AccountError ? cause : new AccountError('注册失败，稍后再试', 0)
     }
+    // 注册即自动登录：同样切到新账号作用域，再并云端（契约 §3.2）
+    await syncUserScope(body.account?.user || user).catch(() => {})
+    resetRemoteState()
+    void syncFromCloud()
     return ensureGate({ force: true })
   }, [])
 
@@ -235,9 +273,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const res = await apiReclaim()
       if (res.kicked && (res.kicked.model || res.kicked.tail)) {
-        notify(`已在这台登录，${res.kicked.model || '另一台设备'}已自动退出`, undefined, 3000)
+        const name = deviceDisplayName(res.kicked.model, res.kicked.deviceId)
+        notify(`已在这台登录，${name || '另一台设备'}已自动退出`, undefined, 3000)
       }
-      await window.panda?.user?.scope?.(res.account?.user || savedAccount()).catch(() => {})
+      await syncUserScope(res.account?.user || savedAccount()).catch(() => {})
       resetRemoteState()
       void syncFromCloud()
       const gate = await ensureGate({ force: true })
@@ -263,17 +302,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     changePassword: async pass => { setAccount(await changePassword(pass)) },
     signOut: async () => {
       // 退出后必须重新输账号登录（服务端会把这台设备释放掉），误点代价高 → 二次确认
-      if (!await confirm({ title: '退出登录？', desc: '退出后需要重新输入账号登录，确定退出？', confirm: '退出登录', cancel: '取消' })) return
+      if (!await confirm({ title: '退出登录？', desc: '退出后需要重新输入账号登录，确定退出？', confirm: '退出登录', cancel: '取消' })) return false
       apiLogout()
-      await window.panda?.user?.scope?.('').catch(() => {})
+      // 契约 §3.3：退出登录后切回游客作用域，「我的」计数立即归 0、首页无继续观看
+      await syncUserScope('').catch(() => {})
       resetRemoteState()
       setAccount(null)
       setLimits(undefined)
       setLinePicker(false)
       setPanel('')
-      // 同步落 nologin 遮挡，再用 /api/gate 复核，避免退出瞬间闪回内容。
-      reportGateResult({ ok: false, code: 'nologin', msg: '已退出登录', account: null })
+      // 显式退出允许覆盖被顶态：强制落 nologin 遮挡，再用 /api/gate 复核，避免退出瞬间闪回内容。
+      reportGateResult({ ok: false, code: 'nologin', msg: '已退出登录', account: null }, { force: true })
       void ensureGate({ force: true })
+      return true
     },
     refresh: () => { void ensureGate({ force: true }); setTick(value => value + 1) },
   }}>{children}</AuthContext.Provider>
